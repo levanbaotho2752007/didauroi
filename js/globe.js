@@ -9,24 +9,25 @@
 
   var W = 720, H = 1280, FOV = 36;
   var FOCAL = (H / 2) / Math.tan(FOV / 2 * Math.PI / 180); // tiêu cự tính bằng pixel
-  var FOCUS_Y = 0.40;   // điểm camera nhìn vào nằm ở 40% chiều cao khung, như video mẫu
+  var FOCUS_Y = 0.43;   // điểm camera nhìn vào nằm ở 43% chiều cao khung, chừa chỗ cho dòng km
   var RAD = Math.PI / 180;
 
-  // lift: làm sáng ảnh, y = 1-(1-x)^lift, đo khớp với màu trong video mẫu
-  // Ảnh vệ tinh: NASA Blue Marble cho đường dài, Esri cho nội thành (NASA chỉ có tới zoom 8)
-  var SOURCES = {
-    nasa: { max: 8, lift: 1.85, url: function (z, x, y) {
-      return 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/' + z + '/' + y + '/' + x + '.jpeg';
-    } },
-    esri: { max: 17, lift: 1.0, url: function (z, x, y) {
-      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x;
-    } }
-  };
+  // Hai lớp ảnh vệ tinh: NASA Blue Marble khi nhìn xa, Esri chồng dần lên khi zoom sát.
+  // lift: làm sáng ảnh, y = 1-(1-x)^lift, đo khớp với màu trong video mẫu.
+  // from: lớp Esri chỉ tải từ zoom này trở lên (thấp hơn đã có NASA).
+  var NASA = { id: 'n', from: 0, max: 8, lift: 1.85, url: function (z, x, y) {
+    return 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/' + z + '/' + y + '/' + x + '.jpeg';
+  } };
+  var ESRI = { id: 'e', from: 7, max: 16, lift: 1.12, url: function (z, x, y) {
+    return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x;
+  } };
+  // Độ hiện của lớp Esri theo khoảng cách camera
+  function esriAlpha(d) { return Math.max(0, Math.min(1, Math.log(0.072 / d) / Math.log(0.072 / 0.03))); }
   var ROOT_Z = 2;       // 16 tile gốc luôn giữ trong bộ nhớ
   var MAX_GPU = 320;    // số tile tối đa trên GPU (~110MB), đủ nhẹ cho iPhone
 
-  var renderer, camera, canvas, source;
-  var tileScene, groundScene, lineScene, vehicleScene;
+  var renderer, camera, canvas, camD = 1;
+  var tileScene, groundScene, lineScene, vehicleScene, airScene;
   var tiles = {}, blobs = {}, frameNo = 0;
 
   /* ========== Toán cầu ========== */
@@ -45,8 +46,8 @@
 
   /* ========== Tile vệ tinh ========== */
 
-  function tileInfo(z, x, y) {
-    var key = z + '/' + x + '/' + y;
+  function tileInfo(src, z, x, y) {
+    var key = src.id + z + '/' + x + '/' + y;
     if (tiles[key]) return tiles[key];
     var n = 1 << z;
     var lat = function (v) { return Math.atan(Math.sinh(Math.PI * (1 - 2 * v / n))) / RAD; };
@@ -57,7 +58,7 @@
       radius = Math.max(radius, center.angleTo(vec(lng(x + c[0]), lat(y + c[1]))));
     });
     return (tiles[key] = {
-      key: key, z: z, x: x, y: y, lat: lat, lng: lng, center: center, radius: radius,
+      key: key, src: src, z: z, x: x, y: y, lat: lat, lng: lng, center: center, radius: radius,
       size: 2 * Math.PI * Math.cos(lat(y + 0.5) * RAD) / n, mesh: null, promise: null, used: 0
     });
   }
@@ -81,10 +82,10 @@
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     var m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { map: { value: texture }, lift: { value: source.lift } },
+      uniforms: { map: { value: texture }, lift: { value: t.src.lift }, a: { value: 1 } },
       vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'varying vec2 v;uniform sampler2D map;uniform float lift;void main(){gl_FragColor=vec4(1.-pow(1.-texture2D(map,v).rgb,vec3(lift)),1.);}',
-      depthTest: false, depthWrite: false
+      fragmentShader: 'varying vec2 v;uniform sampler2D map;uniform float lift;uniform float a;void main(){gl_FragColor=vec4(1.-pow(1.-texture2D(map,v).rgb,vec3(lift)),a);}',
+      transparent: t.src === ESRI, depthTest: false, depthWrite: false
     }));
     m.position.copy(t.center);
     m.frustumCulled = false;
@@ -94,7 +95,7 @@
   function fetchBlob(t) {
     if (!blobs[t.key]) {
       var attempt = function (left) {
-        return fetch(source.url(t.z, t.x, t.y)).then(function (r) {
+        return fetch(t.src.url(t.z, t.x, t.y)).then(function (r) {
           if (!r.ok) throw new Error('tile ' + r.status);
           return r.blob();
         }).catch(function (e) {
@@ -140,21 +141,24 @@
       sphere.center.copy(t.center); sphere.radius = 2 * Math.sin(t.radius / 2);
       return frustum.intersectsSphere(sphere);
     };
-    var ready = function (t) { return ideal || t.mesh; };
-    (function visit(list) {
+    var ready = function (t) { return ideal || t.mesh || t.z < t.src.from; };
+    var visit = function (list) {
       list.forEach(function (t) {
-        if (ideal) draw.push(t);
-        var dist = Math.max(cam.distanceTo(t.center) - t.radius, cd - 1), kids = [];
-        if (t.z < source.max && t.size * FOCAL / dist > 330) {
+        var real = t.z >= t.src.from, kids = [];
+        if (ideal && real) draw.push(t);
+        var dist = Math.max(cam.distanceTo(t.center) - t.radius, cd - 1);
+        if (!real || (t.z < t.src.max && t.size * FOCAL / dist > 330)) {
           for (var i = 0; i < 4; i++) {
-            var k = tileInfo(t.z + 1, t.x * 2 + (i & 1), t.y * 2 + (i >> 1));
+            var k = tileInfo(t.src, t.z + 1, t.x * 2 + (i & 1), t.y * 2 + (i >> 1));
             if (visible(k)) { kids.push(k); if (!ready(k) && !k.failed) missing.push(k); }
           }
-          if (kids.every(ready)) { visit(kids); return; }
+          if (!real || kids.every(ready)) { visit(kids); return; }
         }
         if (!ideal) draw.push(t);
       });
-    })(roots().filter(visible));
+    };
+    visit(roots(NASA).filter(visible));
+    if (esriAlpha(camD) > 0) visit(roots(ESRI).filter(visible));
     return { draw: draw, missing: missing };
   }
 
@@ -248,7 +252,7 @@
     groundScene.add(c.fill);
     renderer.clearStencil();
     renderer.render(groundScene, camera);
-    wash.material.uniforms.a.value = alpha * 0.42;
+    wash.material.uniforms.a.value = alpha * 0.34;
     renderer.render(washScene, camera);
     groundScene.children.length = 0;
     c.lines.children.forEach(function (l) { l.material.uniforms.opacity.value = alpha * 0.95; });
@@ -258,8 +262,7 @@
 
   /* ========== Khởi tạo ========== */
 
-  function init(sourceName) {
-    source = SOURCES[sourceName];
+  function init() {
     if (!renderer) {
       canvas = document.createElement('canvas');
       renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: true });
@@ -270,7 +273,7 @@
       wash = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
         uniforms: { a: { value: 0 } },
         vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-        fragmentShader: 'uniform float a;void main(){gl_FragColor=vec4(.66,.82,.84,a);}',
+        fragmentShader: 'uniform float a;void main(){gl_FragColor=vec4(.56,.76,.74,a);}',
         transparent: true, depthTest: false, depthWrite: false,
         stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc
       }));
@@ -279,9 +282,7 @@
     } else {
       Object.keys(tiles).forEach(function (k) { freeTile(tiles[k]); });
       lineScene.children.forEach(function (m) { m.geometry.dispose(); m.material.dispose(); });
-      if (blobs.src !== sourceName) blobs = {};
     }
-    blobs.src = sourceName;
     tiles = {};
     tileScene = new THREE.Scene();
     groundScene = new THREE.Scene();
@@ -300,12 +301,43 @@
       cap.renderOrder = -1;
       tileScene.add(cap);
     });
-    return Promise.all(roots().map(loadTile));
+    tileScene.add(starField());
+    airScene = new THREE.Scene();
+    airScene.add(atmosphere());
+    return Promise.all(roots(NASA).map(loadTile));
   }
 
-  function roots() {
+  // Nền sao cố định (dãy giả ngẫu nhiên để lần dựng nào cũng giống nhau)
+  function starField() {
+    var pos = [], seed = 7, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (var i = 0; i < 900; i++) {
+      var v = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(60);
+      pos.push(v.x, v.y, v.z);
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    var p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x9aa0ac, size: 1.8, sizeAttenuation: false, depthTest: false, depthWrite: false }));
+    p.renderOrder = -2; p.frustumCulled = false;
+    return p;
+  }
+
+  // Viền khí quyển xanh: sáng nhất tại mép địa cầu, tính theo khoảng cách tia nhìn tới tâm
+  function atmosphere() {
+    var m = new THREE.Mesh(new THREE.SphereGeometry(1.09, 96, 64), new THREE.ShaderMaterial({
+      vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+      fragmentShader: [
+        'varying vec3 p;void main(){vec3 d=normalize(p-cameraPosition);float b=length(cross(cameraPosition,d));',
+        'float g=b<1.?.62*pow(smoothstep(.86,1.,b),2.):.85*pow(max(0.,1.-(b-1.)/.075),2.4);',
+        'if(dot(cameraPosition,d)>0.)g=0.;gl_FragColor=vec4(vec3(.24,.5,1.)*g,g);}'].join(''),
+      side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false
+    }));
+    m.frustumCulled = false;
+    return m;
+  }
+
+  function roots(src) {
     var r = [];
-    for (var x = 0; x < 1 << ROOT_Z; x++) for (var y = 0; y < 1 << ROOT_Z; y++) r.push(tileInfo(ROOT_Z, x, y));
+    for (var x = 0; x < 1 << ROOT_Z; x++) for (var y = 0; y < 1 << ROOT_Z; y++) r.push(tileInfo(src, ROOT_Z, x, y));
     return r;
   }
 
@@ -318,7 +350,8 @@
   }
 
   /* ========== Camera ==========
-   * cam = { focus: Vector3 đơn vị, d: khoảng cách tới điểm nhìn, pitch, bearing (rad) } */
+   * cam = { focus: Vector3 đơn vị, d: khoảng cách tới điểm nhìn, pitch, bearing (rad),
+   *         fy: vị trí dọc của điểm nhìn trên khung (mặc định 0.43) } */
 
   function frameAt(p) { // hướng bắc & đông tại điểm p
     var east = new THREE.Vector3(0, 1, 0).cross(p).normalize();
@@ -326,14 +359,15 @@
   }
 
   function setCamera(cam) {
+    camD = cam.d;
     var f = frameAt(cam.focus);
     var up = f.north.multiplyScalar(Math.cos(cam.bearing)).addScaledVector(f.east, Math.sin(cam.bearing));
     camera.position.copy(cam.focus)
       .addScaledVector(cam.focus, cam.d * Math.cos(cam.pitch))
       .addScaledVector(up, -cam.d * Math.sin(cam.pitch));
     camera.up.copy(up);
-    camera.near = cam.d * 0.02; camera.far = cam.d * 4 + 4;
-    camera.setViewOffset(W, H, 0, (0.5 - FOCUS_Y) * H, W, H);
+    camera.near = cam.d * 0.02; camera.far = 100;
+    camera.setViewOffset(W, H, 0, (0.5 - (cam.fy || FOCUS_Y)) * H, W, H);
     camera.lookAt(cam.focus);
     camera.updateMatrixWorld(true);
   }
@@ -355,16 +389,17 @@
     frameNo++;
     setCamera(cam);
     var sel = selectTiles(false);
-    tileScene.children.forEach(function (m) { if (m.renderOrder !== -1) m.visible = false; });
-    sel.draw.forEach(function (t) { if (t.mesh) { t.mesh.visible = true; t.used = frameNo; } });
-    renderer.setClearColor(0x1d1d1b, 1);
+    tileScene.children.forEach(function (m) { if (m.renderOrder >= 0) m.visible = false; });
+    sel.draw.forEach(function (t) { if (t.mesh) { t.mesh.visible = true; t.used = frameNo; if (t.src === ESRI) t.mesh.material.uniforms.a.value = esriAlpha(cam.d); } });
+    renderer.setClearColor(0x000000, 1);
     renderer.clear();
     renderer.render(tileScene, camera);
     highlights.forEach(function (h) { drawCountry(h.code, h.alpha); });
+    renderer.render(airScene, camera);
     renderer.render(lineScene, camera);
     sel.missing.forEach(loadTile);
     // Dọn tile lâu không dùng
-    var live = Object.keys(tiles).map(function (k) { return tiles[k]; }).filter(function (t) { return t.mesh && t.z > ROOT_Z; });
+    var live = Object.keys(tiles).map(function (k) { return tiles[k]; }).filter(function (t) { return t.mesh && (t.z > ROOT_Z || t.src === ESRI); });
     if (live.length > MAX_GPU) {
       live.sort(function (a, b) { return a.used - b.used; }).slice(0, live.length - MAX_GPU)
         .forEach(function (t) { if (t.used < frameNo - 2) freeTile(t); });
@@ -372,10 +407,10 @@
     return canvas;
   }
 
-  // Vẽ riêng phương tiện trên nền trong suốt. v = { type, pos, fwd, size(px), roll }
+  // Vẽ riêng phương tiện trên nền trong suốt. v = { type, pos, fwd, size(px), roll, up(không bắt buộc) }
   function drawVehicle(v) {
     var m = window.VehicleModels.get(v.type);
-    var up = v.pos.clone().normalize();
+    var up = v.up || v.pos.clone().normalize();
     var back = v.fwd.clone().negate().normalize();
     var right = up.clone().cross(back).normalize();
     up = back.clone().cross(right);
@@ -422,9 +457,11 @@
   window.Globe = {
     W: W, H: H, FOCAL: FOCAL,
     vec: vec, slerp: slerp, frameAt: frameAt,
-    init: init, preload: preload, ensure: ensure,
+    init: init, setCamera: setCamera, preload: preload, ensure: ensure,
     prefetch: function (cam) { setCamera(cam); selectTiles(false).missing.forEach(loadTile); },
     makeLine: makeLine, addLine: function (l) { lineScene.add(l); return l; },
+    removeLine: function (l) { lineScene.remove(l); l.geometry.dispose(); l.material.dispose(); },
+    camera: function () { return camera; }, usesEsri: function (d) { return esriAlpha(d) > 0.5; },
     addCountry: addCountry, hasCountry: function (c) { return !!countries[c]; },
     drawGround: drawGround, drawVehicle: drawVehicle, project: project,
     distanceTo: function (p) { return camera.position.distanceTo(p); }

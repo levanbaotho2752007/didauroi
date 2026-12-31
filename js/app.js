@@ -110,8 +110,11 @@
       div.dataset.idx = idx;
 
       div.innerHTML = '<span class="grip"></span>'
-        + '<span class="location-name">' + loc.name + '</span>'
+        + '<span class="location-name"></span>'
         + '<button class="delete-btn" type="button">\u2715</button>';
+
+      // Tên lấy từ file JSON của người dùng nên gán bằng textContent, không chèn vào HTML
+      div.querySelector('.location-name').textContent = loc.name || t('unnamed') + ' (' + loc.lat.toFixed(3) + ', ' + loc.lng.toFixed(3) + ')';
 
       // Xóa
       div.querySelector('.delete-btn').addEventListener('click', function () {
@@ -249,10 +252,8 @@
 
   // Tự chọn vehicle mặc định dựa vào khoảng cách
   function autoVehicle(distKm) {
-    if (distKm > 300) return 'plane';
-    if (distKm < 30) return 'bicycle';
-    if (distKm < 100) return 'moto';
-    return 'car';
+    if (distKm > 500) return 'plane';
+    return distKm > 100 ? 'car' : 'moto';
   }
 
   // Lập lộ trình: xuất phát từ nhà, và (nếu bật) quay về nhà giữa các chuyến.
@@ -261,6 +262,7 @@
     var home = state.home, out = [home], back = $('return-home').checked;
     var d = function (a, b) { return haversineDist(a.lat, a.lng, b.lat, b.lng); };
     state.locations.forEach(function (loc) {
+      if (d(loc, home) < 0.3) return; // điểm trùng với nhà trong file JSON
       var cur = out[out.length - 1];
       if (back && d(cur, home) > 1 && d(loc, home) > 1 && d(cur, loc) >= Math.min(d(cur, home), d(loc, home))) out.push(home);
       out.push(loc);
@@ -269,14 +271,14 @@
     return out;
   }
 
-  // Nội thành: lấy đường đi thật từ OSRM; lỗi mạng thì dùng đường thẳng
+  // Đường bộ: lấy đường đi thật từ OSRM; lỗi mạng hoặc phải qua biển thì engine tự vẽ đường cong
   async function fetchRoad(a, b) {
     try {
-      var r = await fetch('https://router.project-osrm.org/route/v1/driving/' + a.lng + ',' + a.lat + ';' + b.lng + ',' + b.lat + '?geometries=geojson&overview=full');
+      var r = await fetch('https://router.project-osrm.org/route/v1/driving/' + a.lng + ',' + a.lat + ';' + b.lng + ',' + b.lat + '?geometries=geojson&overview=full', { signal: AbortSignal.timeout(9000) });
       var route = (await r.json()).routes[0];
       return { coords: route.geometry.coordinates, km: route.distance / 1000 };
     } catch (e) {
-      console.warn('OSRM lỗi, dùng đường thẳng', e);
+      console.warn('OSRM lỗi, dùng đường cong', e);
       return null;
     }
   }
@@ -319,7 +321,7 @@
 
         var label = document.createElement('div');
         label.style.cssText = 'font-size:13px;margin-bottom:8px;color:#ccc';
-        label.textContent = seg.from + ' → ' + seg.to + ' (' + Math.round(seg.dist) + 'km)';
+        label.textContent = (seg.from || t('unnamed')) + ' → ' + (seg.to || t('unnamed')) + ' (' + Math.round(seg.dist) + 'km)';
         row.appendChild(label);
 
         var btns = document.createElement('div');
@@ -412,11 +414,17 @@
     setBusy(true);
     try {
       var km = 0, stops = itinerary.map(function (l, i) { return Object.assign({}, l, { vehicle: vehicleMap[i] || 'plane' }); });
-      for (var j = 0; j + 1 < stops.length; j++) {
-        var road = state.mode === 'noithanh' ? await fetchRoad(stops[j], stops[j + 1]) : null;
-        if (road) stops[j].road = road.coords;
-        km += road ? road.km : haversineDist(stops[j].lat, stops[j].lng, stops[j + 1].lat, stops[j + 1].lng);
-      }
+      showProgress(0, t('status_routing'));
+      var next = 0, loadLeg = async function () { // tối đa 3 yêu cầu cùng lúc cho nhẹ máy chủ OSRM
+        while (next + 1 < stops.length) {
+          var a = stops[next], b = stops[++next], onRoad = ['car', 'moto', 'bicycle'].indexOf(a.vehicle) >= 0;
+          var road = onRoad ? await fetchRoad(a, b) : null;
+          if (road) a.road = road.coords;
+          a.km = road ? road.km : haversineDist(a.lat, a.lng, b.lat, b.lng);
+        }
+      };
+      await Promise.all([loadLeg(), loadLeg(), loadLeg()]);
+      stops.forEach(function (s) { km += s.km || 0; });
       await AnimationEngine.prepare({
         canvas: $('stage'),
         stops: stops,
@@ -545,15 +553,18 @@
     }
   });
 
-  /* ========== Tốc độ phát ========== */
-  function setPlaySpeed(speed) {
-    AnimationEngine.setSpeed(speed);
-    if (!$('btn-play').disabled) updateDuration();
-    // Highlight nút active
-    var btns = document.querySelectorAll('.speed-btn');
-    for (var i = 0; i < btns.length; i++) {
-      btns[i].classList.toggle('active', parseFloat(btns[i].textContent) === speed);
-    }
+  /* ========== Thời lượng clip ========== */
+
+  // sec = 0: để tool tự tính theo số chặng
+  function setClipDuration(sec) {
+    sec = sec ? Math.max(8, Math.min(180, sec)) : 0;
+    document.querySelectorAll('.speed-btn').forEach(function (b) { b.classList.toggle('active', Number(b.dataset.sec) === sec); });
+    var preset = document.querySelector('.speed-btn.active');
+    $('custom-sec').value = preset ? '' : sec;
+    AnimationEngine.setDuration(sec);
+    if ($('btn-play').disabled) return; // chưa dựng xong: áp dụng khi dựng
+    updateDuration();
+    AnimationEngine.play();
   }
 
   /* ========== Export lên window ========== */
@@ -567,5 +578,5 @@
   window.playAnimation = playAnimation;
   window.exportVideo = exportVideo;
   window.loadSample = loadSample;
-  window.setPlaySpeed = setPlaySpeed;
+  window.setClipDuration = setClipDuration;
 })();

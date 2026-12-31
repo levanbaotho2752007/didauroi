@@ -10,7 +10,7 @@
   <meta property="og:type" content="website">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <title>Đi Đâu Rồi?</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Josefin+Sans:wght@700&family=MonteCarlo&display=swap&subset=vietnamese">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=Josefin+Sans:wght@700&family=MonteCarlo&display=swap&subset=vietnamese">
   <!-- Gỡ coi-serviceworker cũ nếu còn đăng ký (gây lỗi "insecure" trên iOS Safari) -->
   <script>
     if ('serviceWorker' in navigator) {
@@ -22,7 +22,7 @@
   <!-- Three.js: địa cầu 3D · mp4-muxer: đóng gói MP4 -->
   <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
   <script src="https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=15">
+  <link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
 
@@ -72,19 +72,19 @@
 
       <label class="field">
         <span data-i18n="label_opening_text">Chữ mở đầu</span>
-        <input type="text" id="opening-text" value="2026 TRAVEL Recap">
+        <input type="text" id="opening-text" value="2026 đi đâu rồi?">
       </label>
 
       <label class="field">
         <span data-i18n="label_closing_text">Chữ kết thúc</span>
         <input type="text" id="closing-text">
-        <small data-i18n="label_closing_hint">(Để trống = chỉ hiện thống kê)</small>
+        <small data-i18n="label_closing_hint">(Để trống = hiện link tạo clip)</small>
       </label>
 
       <div class="field-pair">
         <label class="field">
           <span data-i18n="label_route_color">Màu tuyến đường</span>
-          <input type="color" id="route-color" value="#2f6fe8">
+          <input type="color" id="route-color" value="#ffffff">
         </label>
         <label class="field">
           <span data-i18n="label_year">Năm</span>
@@ -103,7 +103,7 @@
       </fieldset>
 
       <label class="check"><input type="checkbox" id="return-home" checked><span data-i18n="label_return_home">Quay về nhà giữa các chuyến</span></label>
-      <label class="check"><input type="checkbox" id="show-extras"><span data-i18n="label_extras">Hiện tháng và số vòng Trái Đất (video mẫu không có)</span></label>
+      <label class="check"><input type="checkbox" id="show-extras"><span data-i18n="label_extras">Hiện tháng (khi nhập từ Google Maps JSON)</span></label>
 
       <label class="field">
         <span data-i18n="label_intro_media">Ảnh/video mở đầu (tối đa 3)</span>
@@ -132,10 +132,13 @@
     <div class="preview-controls">
       <button type="button" id="btn-play" class="ctrl-btn" onclick="playAnimation()" data-i18n="btn_play">▶ Phát</button>
       <div class="speed-controls">
-        <button type="button" class="speed-btn" onclick="setPlaySpeed(0.5)">0.5×</button>
-        <button type="button" class="speed-btn active" onclick="setPlaySpeed(1)">1×</button>
-        <button type="button" class="speed-btn" onclick="setPlaySpeed(2)">2×</button>
-        <button type="button" class="speed-btn" onclick="setPlaySpeed(3)">3×</button>
+        <span class="speed-title" data-i18n="label_duration">Độ dài clip</span>
+        <button type="button" class="speed-btn active" data-sec="0" onclick="setClipDuration(0)" data-i18n="duration_auto">Tự động</button>
+        <button type="button" class="speed-btn" data-sec="15" onclick="setClipDuration(15)">15s</button>
+        <button type="button" class="speed-btn" data-sec="30" onclick="setClipDuration(30)">30s</button>
+        <button type="button" class="speed-btn" data-sec="45" onclick="setClipDuration(45)">45s</button>
+        <button type="button" class="speed-btn" data-sec="60" onclick="setClipDuration(60)">60s</button>
+        <input type="number" id="custom-sec" min="8" max="180" inputmode="numeric" data-i18n-placeholder="duration_custom" placeholder="Số giây" onchange="setClipDuration(Number(this.value))">
       </div>
       <button type="button" id="btn-export" class="ctrl-btn primary" onclick="exportVideo()" data-i18n="btn_export">📥 Xuất MP4</button>
     </div>
@@ -148,12 +151,13 @@
 
   <canvas id="record-canvas" width="720" height="1280" hidden></canvas>
 
-  <script src="js/i18n.js?v=15"></script>
-  <script src="js/import.js?v=15"></script>
-  <script src="js/globe.js?v=15"></script>
-  <script src="js/vehicles.js?v=15"></script>
-  <script src="js/engine.js?v=15"></script>
-  <script src="js/export.js?v=15"></script>
-  <script src="js/app.js?v=15"></script>
+  <script src="js/i18n.js?v=16"></script>
+  <script src="js/import.js?v=16"></script>
+  <script src="js/globe.js?v=16"></script>
+  <script src="js/vehicles.js?v=16"></script>
+  <script src="js/ending.js?v=16"></script>
+  <script src="js/engine.js?v=16"></script>
+  <script src="js/export.js?v=16"></script>
+  <script src="js/app.js?v=16"></script>
 </body>
 </html>

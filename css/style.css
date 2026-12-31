@@ -369,3 +369,8 @@ input[type=file]::file-selector-button {
 .video-duration { margin-top: 10px; text-align: center; font-size: 13px; color: var(--muted); }
 .check { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; cursor: pointer; }
 .check input { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
+
+/* Chọn độ dài clip */
+.speed-controls { flex-wrap: wrap; }
+.speed-title { width: 100%; text-align: center; font-size: 13px; color: var(--muted); }
+#custom-sec { width: 92px; height: 36px; padding: 0 8px; text-align: center; }

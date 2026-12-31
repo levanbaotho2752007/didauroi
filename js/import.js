@@ -12,7 +12,7 @@
     // Gom cả 3 định dạng về chung { name, lat, lng, time }
     function readPoints(data) {
         const points = [];
-        const add = (lat, lng, time, name) => {
+        const add = (lat, lng, time, name, visits = 0) => {
             if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
             if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return;
             points.push({
@@ -20,6 +20,7 @@
                 name: typeof name === 'string' ? name.split(',')[0].trim() : '',
                 lat,
                 lng,
+                visits, // chỉ đếm bản ghi "ghé thăm"; Records.json là dấu vết GPS thô nên không đếm
                 time: Date.parse(time) || Number(time) || 0 // ISO hoặc mili giây
             });
         };
@@ -35,7 +36,7 @@
             const loc = visit?.location;
             if (!loc) continue;
             add(loc.latitudeE7 / 1e7, loc.longitudeE7 / 1e7,
-                visit.duration?.startTimestamp || visit.duration?.startTimestampMs, loc.name);
+                visit.duration?.startTimestamp || visit.duration?.startTimestampMs, loc.name, 1);
         }
 
         // Timeline xuất từ điện thoại (bản iOS là một mảng, tọa độ dạng "geo:lat,lng")
@@ -44,7 +45,7 @@
             const place = seg?.visit?.topCandidate?.placeLocation;
             const text = typeof place === 'string' ? place : place?.latLng;
             const match = /(-?\d+(?:\.\d+)?)°?\s*,\s*(-?\d+(?:\.\d+)?)/.exec(text || '');
-            if (match) add(Number(match[1]), Number(match[2]), seg.startTime, place.name);
+            if (match) add(Number(match[1]), Number(match[2]), seg.startTime, place.name, 1);
         }
 
         return points;
@@ -72,8 +73,9 @@
                 if (!cells.has(key)) cells.set(key, []);
                 cells.get(key).push(p);
                 kept.push(p);
-            } else if (!same.name && p.name) {
-                Object.assign(same, { name: p.name, lat: p.lat, lng: p.lng });
+            } else {
+                same.visits += p.visits;
+                if (!same.name && p.name) Object.assign(same, { name: p.name, lat: p.lat, lng: p.lng });
             }
         }
 
@@ -85,7 +87,7 @@
             const points = readPoints(JSON.parse(jsonString));
             points.sort((a, b) => a.time - b.time);
             return mergeNearby(points).map(function (p) {
-                var result = { name: p.name, lat: p.lat, lng: p.lng };
+                var result = { name: p.name, lat: p.lat, lng: p.lng, count: p.visits };
                 // Giữ lại tháng từ timestamp để hiển thị month label
                 if (p.time > 0) {
                     var d = new Date(p.time);

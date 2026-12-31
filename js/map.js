@@ -229,6 +229,22 @@
     if (!map) return;
     if (map.getSource('route')) return; // đã có rồi
     try {
+      // Layer route cũ (mờ) — hiện các đoạn đã đi qua trước đó
+      map.addSource('route-old', {
+        type: 'geojson',
+        data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] } }
+      });
+      map.addLayer({
+        id: 'route-old-glow', type: 'line', source: 'route-old',
+        paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.1, 'line-blur': 4 }
+      });
+      map.addLayer({
+        id: 'route-old-line', type: 'line', source: 'route-old',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-opacity': 0.25 }
+      });
+
+      // Layer route hiện tại (sáng)
       map.addSource('route', {
         type: 'geojson',
         data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] } }
@@ -406,12 +422,34 @@
     if (map.getSource('orbit')) map.removeSource('orbit');
   }
 
+  // Chuyển route hiện tại thành route cũ (mờ) rồi clear route chính
+  function fadeCurrentRoute(currentCoords) {
+    if (!map) return;
+    var oldSrc = map.getSource('route-old');
+    if (oldSrc && currentCoords && currentCoords.length > 1) {
+      // Nối thêm vào route-old (giữ tất cả đường cũ)
+      oldSrc.setData({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: currentCoords.slice() }
+      });
+    }
+    // Clear route chính
+    var src = map.getSource('route');
+    if (src) {
+      src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [] } });
+    }
+  }
+
   // Xóa route trên bản đồ
   function clearRoute() {
     if (!map) return;
     var src = map.getSource('route');
     if (src) {
       src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [] } });
+    }
+    var oldSrc = map.getSource('route-old');
+    if (oldSrc) {
+      oldSrc.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [] } });
     }
   }
 
@@ -445,6 +483,7 @@
     setLocations: setLocations,
     calculateRoute: calculateRoute,
     drawRouteProgress: drawRouteProgress,
+    fadeCurrentRoute: fadeCurrentRoute,
     flyTo: flyTo,
     fitAllPoints: fitAllPoints,
     startGlobeSpin: startGlobeSpin,

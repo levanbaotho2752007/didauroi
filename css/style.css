@@ -302,13 +302,13 @@ input[type=file]::file-selector-button {
 }
 #earth-laps-number {
   font-size: 20cqw; font-weight: 900;
-  color: #fff; line-height: 1;
-  text-shadow: 0 2px 14px rgb(0 0 0 / .8);
+  color: #f2c94c; line-height: 1;
+  text-shadow: 0 2px 14px rgb(0 0 0 / .8), 0 0 30px rgba(242,201,76,.3);
   font-variant-numeric: tabular-nums;
 }
 #earth-laps-label {
   font-size: 5cqw; font-weight: 700;
-  color: #fff; opacity: .9;
+  color: #f2c94c; opacity: .9;
   text-shadow: 0 1px 8px rgb(0 0 0 / .6);
 }
 
@@ -330,9 +330,21 @@ input[type=file]::file-selector-button {
   margin-top: 1cqw;
   padding: 1.4cqw 4cqw;
   font-size: 3.2cqw; font-weight: 700;
-  color: #fff;
-  background: rgba(60,120,255,.85);
+  color: #1a1200;
+  background: linear-gradient(135deg, #f2c94c, #f2994a);
   border-radius: 6cqw;
+  box-shadow: 0 2px 12px rgba(242,201,76,.4);
+}
+
+/* Watermark cuối video */
+#watermark {
+  left: 0; right: 0; bottom: 3%;
+  z-index: 5;
+  text-align: center;
+  font-size: 2.4cqw; font-weight: 500;
+  color: rgba(255,255,255,.5);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .preview-controls { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }

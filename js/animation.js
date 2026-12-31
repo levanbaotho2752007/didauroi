@@ -344,6 +344,25 @@
       var ME = window.MapEngine;
       var lastCameraTime = 0; // throttle camera flyTo
       var shownLabels = {}; // index → true
+      var lastFadeProgress = 0; // track xem đã fade route ở segment nào
+
+      // Tính segment boundaries — mỗi segment là route giữa 2 locations liên tiếp
+      // Khi vehicle quay về gần starting location → fade đoạn cũ
+      var segmentStarts = []; // progress value khi bắt đầu mỗi segment mới
+      if (cfg.locations && cfg.locations.length > 1 && coords.length > 1) {
+        var totalLen = cumDists[cumDists.length - 1] || 1;
+        for (var si = 0; si < cfg.locations.length; si++) {
+          var loc = cfg.locations[si];
+          var bestIdx = 0, bestD = Infinity;
+          for (var sj = 0; sj < coords.length; sj++) {
+            var sdx = coords[sj][0] - loc.lng;
+            var sdy = coords[sj][1] - loc.lat;
+            var sd = sdx * sdx + sdy * sdy;
+            if (sd < bestD) { bestD = sd; bestIdx = sj; }
+          }
+          segmentStarts.push(cumDists[bestIdx] / totalLen);
+        }
+      }
 
       timeline.push({
         start: start, end: end,
@@ -364,28 +383,32 @@
           var pos = interpolateRoute(coords, cumDists, routeProgress);
           var vehicle = $('vehicle-icon');
           if (vehicle) {
-            // Đặt vehicle ở giữa overlay (camera đã center tại pos)
-            // Dùng pixel position từ map projection
-            if (ME && ME.project) {
-              var px = ME.project(pos[0], pos[1]);
-              if (px) {
-                // Clamp vào viewport (5%-95%) để không bị overflow:hidden cắt
-                var lx = Math.max(5, Math.min(95, px.x * 100));
-                var ly = Math.max(5, Math.min(95, px.y * 100));
-                vehicle.style.left = lx + '%';
-                vehicle.style.top = ly + '%';
-              }
-            } else {
-              // Fallback: đặt giữa màn hình
-              vehicle.style.left = '50%';
-              vehicle.style.top = '50%';
-            }
+            // Camera đã easeTo center tại pos → vehicle luôn ở giữa viewport
+            vehicle.style.left = '50%';
+            vehicle.style.top = '50%';
             // Xoay theo hướng di chuyển
             var angle = getRouteAngle(coords, cumDists, routeProgress);
             vehicle.style.rotate = angle + 'deg';
             vehicle.style.display = 'block';
             vehicle.style.opacity = '1';
             vehicle.style.visibility = 'visible';
+          }
+
+          // Route fading — khi vehicle quay lại gần origin, fade đoạn cũ
+          if (ME && ME.fadeCurrentRoute && segmentStarts.length > 1) {
+            // Tìm segment hiện tại
+            var currentSeg = 0;
+            for (var fs = segmentStarts.length - 1; fs >= 0; fs--) {
+              if (routeProgress >= segmentStarts[fs]) { currentSeg = fs; break; }
+            }
+            // Nếu vehicle đã qua location 0 lần 2+ (quay lại origin)
+            // thì fade route trước segment hiện tại
+            if (currentSeg > lastFadeProgress && currentSeg > 0) {
+              var endIdx = Math.round(coords.length * segmentStarts[currentSeg]);
+              var oldCoords = coords.slice(0, endIdx);
+              ME.fadeCurrentRoute(oldCoords);
+              lastFadeProgress = currentSeg;
+            }
           }
 
           // Distance counter — format "+XXX km" giống video gốc
@@ -406,23 +429,28 @@
 
           // Month label — hiện tháng dựa trên location đang đi qua
           var monthEl = $('month-label');
-          if (monthEl && cfg.locations && passed.length > 0) {
-            var lastPassedIdx = passed[passed.length - 1];
-            var loc = cfg.locations[lastPassedIdx];
-            // Nếu location có thông tin tháng (từ Google Maps JSON hoặc user nhập)
-            if (loc && loc.month) {
-              monthEl.textContent = 'tháng ' + loc.month;
-              setDisplay(monthEl, 'block');
-              setOpacity(monthEl, 1);
-            } else if (loc && loc.date) {
-              // Parse date string để lấy tháng
-              var d = new Date(loc.date);
-              if (!isNaN(d.getTime())) {
-                monthEl.textContent = 'tháng ' + (d.getMonth() + 1);
-                setDisplay(monthEl, 'block');
-                setOpacity(monthEl, 1);
+          if (monthEl && cfg.locations) {
+            var monthText = '';
+            if (passed.length > 0) {
+              var lastPassedIdx = passed[passed.length - 1];
+              var loc = cfg.locations[lastPassedIdx];
+              if (loc && loc.month) {
+                monthText = 'tháng ' + loc.month;
+              } else if (loc && loc.date) {
+                var d = new Date(loc.date);
+                if (!isNaN(d.getTime())) {
+                  monthText = 'tháng ' + (d.getMonth() + 1);
+                }
               }
             }
+            // Fallback: nếu không có month data, ước lượng dựa theo progress
+            if (!monthText) {
+              var estMonth = Math.floor(routeProgress * 11) + 1; // 1-12
+              monthText = 'tháng ' + estMonth;
+            }
+            monthEl.textContent = monthText;
+            setDisplay(monthEl, 'block');
+            setOpacity(monthEl, 1);
           }
 
           // Camera follow — bám sát vehicle bằng easeTo (mượt, nhanh hơn flyTo)
@@ -600,11 +628,19 @@
             if (statsFlagsEl) {
               statsFlagsEl.textContent = uniqueFlags.join(' ');
             }
-            // Badge text
+            // Badge text — "Khách quen [City]" hoặc custom text
             var badge = cfg.endBadge || 'stats';
             if (statsBadgeEl) {
+              var badgeText = '';
               if ((badge === 'custom' || badge === 'both') && cfg.customEndText) {
-                statsBadgeEl.textContent = cfg.customEndText;
+                badgeText = cfg.customEndText;
+              } else if (badge === 'stats' || badge === 'both') {
+                // Auto: "Khách quen [home city]"
+                var homeCity = cfg.locations && cfg.locations[0] ? cfg.locations[0].name : '';
+                if (homeCity) badgeText = 'Khách quen ' + homeCity;
+              }
+              if (badgeText) {
+                statsBadgeEl.textContent = badgeText;
                 setDisplay(statsBadgeEl, 'block');
               } else {
                 setDisplay(statsBadgeEl, 'none');
@@ -618,6 +654,12 @@
           var brandEnd = $('branding');
           if (brandEnd) {
             setOpacity(brandEnd, fadeStats * 0.7);
+          }
+          // Watermark cuối
+          var watermarkEl = $('watermark');
+          if (watermarkEl) {
+            setDisplay(watermarkEl, 'block');
+            setOpacity(watermarkEl, fadeStats * 0.5);
           }
         }
       });
@@ -656,7 +698,7 @@
   // --- Reset tất cả overlay ---
   function resetAll() {
     var ids = ['opening-overlay', 'closing-overlay', 'distance-counter', 'vehicle-icon',
-                'earth-laps', 'stats-overlay', 'month-label', 'branding'];
+                'earth-laps', 'stats-overlay', 'month-label', 'branding', 'watermark'];
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
       if (el) {

@@ -84,7 +84,18 @@
         try {
             const points = readPoints(JSON.parse(jsonString));
             points.sort((a, b) => a.time - b.time);
-            return mergeNearby(points).map(({ name, lat, lng }) => ({ name, lat, lng }));
+            return mergeNearby(points).map(function (p) {
+                var result = { name: p.name, lat: p.lat, lng: p.lng };
+                // Giữ lại tháng từ timestamp để hiển thị month label
+                if (p.time > 0) {
+                    var d = new Date(p.time);
+                    if (!isNaN(d.getTime())) {
+                        result.month = d.getMonth() + 1;
+                        result.date = d.toISOString();
+                    }
+                }
+                return result;
+            });
         } catch (e) {
             console.warn('Không đọc được file JSON:', e);
             return [];

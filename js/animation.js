@@ -112,20 +112,102 @@
     }
   }
 
-  // --- Tạo label element ---
+  // --- Cờ quốc gia dựa trên tọa độ (đơn giản, dùng bounding box) ---
+  var COUNTRY_FLAGS = [
+    { flag: '🇻🇳', lat: [8, 24], lng: [102, 110] },
+    { flag: '🇹🇭', lat: [5, 21], lng: [97, 106] },
+    { flag: '🇰🇭', lat: [10, 15], lng: [102, 108] },
+    { flag: '🇱🇦', lat: [14, 23], lng: [100, 108] },
+    { flag: '🇲🇲', lat: [9, 29], lng: [92, 102] },
+    { flag: '🇲🇾', lat: [0, 8], lng: [99, 120] },
+    { flag: '🇸🇬', lat: [1, 2], lng: [103, 104.1] },
+    { flag: '🇮🇩', lat: [-11, 6], lng: [95, 141] },
+    { flag: '🇵🇭', lat: [5, 21], lng: [116, 127] },
+    { flag: '🇯🇵', lat: [24, 46], lng: [122, 154] },
+    { flag: '🇰🇷', lat: [33, 39], lng: [124, 132] },
+    { flag: '🇨🇳', lat: [18, 54], lng: [73, 135] },
+    { flag: '🇹🇼', lat: [21, 26], lng: [119, 123] },
+    { flag: '🇮🇳', lat: [6, 36], lng: [68, 98] },
+    { flag: '🇦🇺', lat: [-44, -10], lng: [112, 154] },
+    { flag: '🇺🇸', lat: [24, 50], lng: [-125, -66] },
+    { flag: '🇬🇧', lat: [49, 61], lng: [-8, 2] },
+    { flag: '🇫🇷', lat: [41, 51], lng: [-5, 10] },
+    { flag: '🇩🇪', lat: [47, 55], lng: [5, 16] }
+  ];
+
+  function getCountryFlag(lat, lng) {
+    for (var i = 0; i < COUNTRY_FLAGS.length; i++) {
+      var c = COUNTRY_FLAGS[i];
+      if (lat >= c.lat[0] && lat <= c.lat[1] && lng >= c.lng[0] && lng <= c.lng[1]) {
+        return c.flag;
+      }
+    }
+    return null; // fallback: ngôi sao
+  }
+
+  // --- Tạo label element với cờ quốc gia ---
   function createLabel(loc, index) {
     var el = document.createElement('div');
     el.className = 'location-label';
-    el.textContent = loc.name || loc.label || '';
+
+    // Icon: cờ quốc gia nếu có tọa độ, ngôi sao nếu không
+    var flagSpan = document.createElement('span');
+    flagSpan.className = 'label-flag';
+    var flag = (loc.lat && loc.lng) ? getCountryFlag(loc.lat, loc.lng) : null;
+    if (flag) {
+      flagSpan.textContent = flag;
+    } else {
+      flagSpan.textContent = '★';
+      flagSpan.classList.add('star');
+    }
+    el.appendChild(flagSpan);
+
+    var nameSpan = document.createElement('span');
+    nameSpan.textContent = loc.name || loc.label || '';
+    el.appendChild(nameSpan);
+
     el.style.position = 'absolute';
     el.style.opacity = '0';
     el.style.transform = 'translateY(8px)';
-    el.style.transition = 'none'; // ta tự điều khiển
+    el.style.transition = 'none';
     el._loc = loc;
     el._index = index;
     var container = $('location-labels');
     if (container) container.appendChild(el);
     return el;
+  }
+
+  // --- Tính góc xoay vehicle theo hướng di chuyển ---
+  function getRouteAngle(coords, cumDists, progress) {
+    if (coords.length < 2) return 0;
+    var totalLen = cumDists[cumDists.length - 1];
+    var target = progress * totalLen;
+    // Tìm 2 điểm xung quanh vị trí hiện tại
+    for (var i = 1; i < cumDists.length; i++) {
+      if (cumDists[i] >= target) {
+        var dx = coords[i][0] - coords[i - 1][0]; // lng diff
+        var dy = coords[i][1] - coords[i - 1][1]; // lat diff
+        // atan2: 0 = đông, PI/2 = bắc; SVG mặc định hướng lên (bắc)
+        // nên cần xoay sao cho mũi vehicle trỏ theo hướng di chuyển
+        var angle = Math.atan2(dx, dy) * (180 / Math.PI);
+        return angle; // độ, 0 = bắc, 90 = đông
+      }
+    }
+    return 0;
+  }
+
+  // --- Chọn vehicle phù hợp dựa trên khoảng cách ---
+  function selectVehicle(mode, segmentDistKm) {
+    // dixa + chặng > 200km → máy bay, còn lại → xe
+    if (mode === 'dixa' && segmentDistKm > 200) return 'plane';
+    return 'car';
+  }
+
+  function showVehicleType(type) {
+    var plane = $('vehicle-plane');
+    var car = $('vehicle-car');
+    if (plane) { plane.style.display = (type === 'plane') ? 'block' : 'none'; plane.className = (type === 'plane') ? 'active' : ''; }
+    if (car) { car.style.display = (type === 'car') ? 'block' : 'none'; car.className = (type === 'car') ? 'active' : ''; }
   }
 
   // --- Cleanup ---
@@ -265,7 +347,7 @@
             ME.drawRouteProgress(coords, routeProgress, cfg.routeColor || '#fff');
           }
 
-          // Di chuyển vehicle
+          // Di chuyển vehicle + xoay theo hướng
           var pos = interpolateRoute(coords, cumDists, routeProgress);
           var vehicle = $('vehicle-icon');
           if (vehicle && ME && ME.project) {
@@ -273,9 +355,19 @@
             if (px) {
               vehicle.style.left = (px.x * 100) + '%';
               vehicle.style.top = (px.y * 100) + '%';
+              // Xoay theo hướng di chuyển
+              var angle = getRouteAngle(coords, cumDists, routeProgress);
+              vehicle.style.rotate = angle + 'deg';
               setDisplay(vehicle, 'block');
             }
           }
+
+          // Chọn loại vehicle dựa trên chặng hiện tại
+          var currentSegDist = routeProgress * (cfg.totalDistanceKm || 0);
+          // Ước tính khoảng cách trung bình mỗi chặng
+          var avgSegKm = (cfg.totalDistanceKm || 0) / Math.max(1, (cfg.locations || []).length - 1);
+          selectVehicle(cfg.mode, avgSegKm);
+          showVehicleType(selectVehicle(cfg.mode, avgSegKm));
 
           // Distance counter
           var distEl = $('distance-counter');

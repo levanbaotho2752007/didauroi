@@ -5,6 +5,22 @@
   var W = 720, H = 1280, FPS_DEFAULT = 30;
   var ffmpeg = null;
   var cancelled = false;
+  var vehicleSvgCache = {}; // id → Image, tránh serialize mỗi frame
+
+  // Vẽ hình chữ nhật bo góc lên canvas (chỉ path, chưa fill)
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
 
   // Lazy-load ffmpeg.wasm
   async function ensureFFmpeg() {
@@ -58,44 +74,86 @@
       ctx.globalAlpha = 1;
     }
 
-    // Icon phương tiện
+    // Icon phương tiện (SVG → canvas)
     var vehicleEl = document.getElementById('vehicle-icon');
     if (vehicleEl && vehicleEl.style.display !== 'none') {
       var vLeft = parseFloat(vehicleEl.style.left) / 100 * W;
       var vTop = parseFloat(vehicleEl.style.top) / 100 * H;
-      ctx.font = '65px system-ui';
-      ctx.textAlign = 'center';
-      ctx.fillText(vehicleEl.textContent, vLeft, vTop);
+      var angleDeg = parseFloat(vehicleEl.style.rotate) || 0;
+      // Tìm SVG đang active
+      var activeSvg = vehicleEl.querySelector('svg[style*="block"]') || vehicleEl.querySelector('svg.active');
+      if (activeSvg) {
+        ctx.save();
+        ctx.translate(vLeft, vTop);
+        ctx.rotate(angleDeg * Math.PI / 180);
+        var vSize = 72; // kích thước vehicle trên canvas 720px
+        // Serialize SVG → Image → drawImage
+        try {
+          var svgStr = new XMLSerializer().serializeToString(activeSvg);
+          var vImg = vehicleSvgCache[activeSvg.id];
+          if (!vImg) {
+            vImg = new Image();
+            vImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+            vehicleSvgCache[activeSvg.id] = vImg;
+          }
+          if (vImg.complete && vImg.naturalWidth > 0) {
+            ctx.drawImage(vImg, -vSize / 2, -vSize / 2, vSize, vSize);
+          }
+        } catch (e) { /* fallback bỏ qua */ }
+        ctx.restore();
+      }
     }
 
-    // Nhãn địa điểm
+    // Nhãn địa điểm (cờ quốc gia + tên)
     var labels = document.querySelectorAll('.location-label');
     labels.forEach(function (label) {
       if (parseFloat(getComputedStyle(label).opacity) < 0.1) return;
       var left = parseFloat(label.style.left) / 100 * W;
       var top = parseFloat(label.style.top) / 100 * H;
+
+      // Lấy flag và tên từ DOM elements
+      var flagEl = label.querySelector('.label-flag');
+      var nameSpan = label.querySelector('span:last-child');
+      var flagText = flagEl ? flagEl.textContent : '★';
+      var nameText = nameSpan ? nameSpan.textContent : label.textContent;
+      var isStar = flagEl && flagEl.classList.contains('star');
+
       ctx.font = '700 26px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      var text = label.textContent;
-      var tw = ctx.measureText(text).width;
-      // Nền nhãn
+      var tw = ctx.measureText(nameText).width;
+      var flagW = 38; // vùng cờ/sao
+      var padX = 10;
+      var boxW = flagW + padX + tw + 16;
+      var boxH = 42;
+      var boxX = left - boxW / 2;
+      var boxY = top - 54;
+
+      // Nền rounded (vẽ rect đơn giản)
       ctx.fillStyle = 'rgba(18,16,12,0.9)';
-      var boxX = left - tw / 2 - 48;
-      var boxY = top - 50;
-      ctx.fillRect(boxX, boxY, tw + 60, 42);
-      // Ô sao đỏ
-      ctx.fillStyle = '#d8261c';
-      ctx.fillRect(boxX + 4, boxY + 2, 38, 38);
-      // Ngôi sao
-      ctx.fillStyle = '#ffde2e';
-      ctx.font = '26px system-ui';
-      ctx.textAlign = 'center';
-      ctx.fillText('\u2605', boxX + 23, top - 24);
+      roundRect(ctx, boxX, boxY, boxW, boxH, 14);
+      ctx.fill();
+
+      if (isStar) {
+        // Ô sao đỏ
+        ctx.fillStyle = '#d8261c';
+        roundRect(ctx, boxX + 4, boxY + 2, 38, 38, 10);
+        ctx.fill();
+        ctx.fillStyle = '#ffde2e';
+        ctx.font = '26px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('\u2605', boxX + 23, boxY + 30);
+      } else {
+        // Cờ quốc gia (emoji)
+        ctx.font = '30px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(flagText, boxX + 22, boxY + 32);
+      }
+
       // Tên địa điểm
       ctx.fillStyle = '#fff';
       ctx.font = '700 26px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(text, boxX + 46, top - 24);
+      ctx.fillText(nameText, boxX + flagW + padX, boxY + 30);
       ctx.textAlign = 'center';
     });
 

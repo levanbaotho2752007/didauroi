@@ -254,20 +254,33 @@ input[type=file]::file-selector-button {
   background: rgb(18 16 12 / .9);
   border-radius: 2cqw;
 }
-.location-label::before {
-  content: "★";
+/* Cờ quốc gia hiển thị qua data-flag attribute, fallback ngôi sao */
+.location-label .label-flag {
   display: grid;
   place-items: center;
-  width: 5.4cqw;
+  min-width: 5.4cqw;
   height: 5.4cqw;
-  font-size: 3.6cqw;
+  font-size: 4.2cqw;
+  line-height: 1;
+}
+.location-label .label-flag.star {
   color: #ffde2e;
   background: #d8261c;
   border-radius: 1.4cqw;
+  font-size: 3.6cqw;
+  width: 5.4cqw;
 }
 
-#vehicle-icon { z-index: 1; translate: -50% -50%; font-size: 9cqw; line-height: 1; }
+#vehicle-icon {
+  position: absolute; z-index: 1;
+  width: 10cqw; height: 10cqw;
+  translate: -50% -50%;
+  /* rotation set by JS via style.rotate */
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,.5));
+}
 #vehicle-icon:not([style]) { display: none; }
+#vehicle-icon svg { width: 100%; height: 100%; display: none; }
+#vehicle-icon svg.active { display: block; }
 
 .preview-controls { display: flex; gap: 10px; margin-top: 14px; }
 .ctrl-btn { flex: 1; padding: 13px; font-weight: 700; }

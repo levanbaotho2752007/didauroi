@@ -80,7 +80,7 @@
             stat_local_trips: 'chuyến loanh quanh', end_detail: '{trips} chuyến  •  {countries} quốc gia',
             badge_regular: 'Khách quen {name}', badge_local: 'Thổ địa {name}',
             end_footer: 'Làm clip của bạn tại levanbaotho2752007.github.io/didauroi',
-            credit_nasa: 'Ảnh vệ tinh: NASA Blue Marble', credit_esri: 'Ảnh vệ tinh: Esri World Imagery'
+            credit: 'Ảnh: NASA, Esri'
         },
         en: {
             app_title: 'Where Did You Go?',
@@ -160,7 +160,7 @@
             stat_local_trips: 'trips around town', end_detail: '{trips} trips  •  {countries} countries',
             badge_regular: '{name} regular', badge_local: '{name} local',
             end_footer: 'Make yours at levanbaotho2752007.github.io/didauroi',
-            credit_nasa: 'Satellite imagery: NASA Blue Marble', credit_esri: 'Satellite imagery: Esri World Imagery'
+            credit: 'Imagery: NASA, Esri'
         }
     };
 

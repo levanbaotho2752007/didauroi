@@ -678,9 +678,10 @@
     END.text(ctx, window.t('site_url'), y + 38, 32, '#ffd23f', alpha, 1, 800);
   }
 
-  // Link web dính dưới đáy từ giây đầu tới giây cuối. Người ta lướt qua khúc nào cũng phải thấy, bám dai như đỉa
-  function drawSiteLink() {
-    END.text(ctx, window.t('end_footer'), H * 0.967, 21, '#ffffff', 0.92, 1, 600);
+  // Link web dính dưới đáy cả clip: đầu với cuối thì rõ, khúc giữa mờ mờ như ma, thấy mà không vướng mắt
+  function drawSiteLink(t) {
+    const loud = Math.max(1 - ramp(t, tStart, tStart + 0.6), ramp(t, tEnd, tEnd + 0.6));
+    END.text(ctx, window.t('end_footer'), H * 0.967, 21, '#ffffff', lerp(0.5, 0.95, loud), 1, 600);
   }
 
   // Chặng đang đi thì đậm, chặng cũ mờ dần như crush cấp ba
@@ -852,15 +853,10 @@
       H * 0.161, month ? 26 : 19, '#fff', 0.9 * fade, 1, 700);
   }
 
+  // Xài ảnh vệ tinh chùa thì phải ghi tên người ta (Esri bắt buộc). Ghi nhỏ xíu ở cái kết thôi
   function drawImageryCredit(s) {
-    ctx.save();
-    ctx.font = `500 14px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(255,255,255,.72)';
-    ctx.shadowColor = 'rgba(0,0,0,.5)';
-    ctx.shadowBlur = 3;
-    ctx.fillText(window.t(G.usesEsri(s.cam.d) ? 'credit_esri' : 'credit_nasa'), W / 2, s.out > 0 ? H * 0.986 : H * 0.785);
-    ctx.restore();
+    if (s.out <= 0) return;
+    END.text(ctx, window.t('credit'), H * 0.986, 12, '#c9ced6', 0.55 * ramp(s.out, 0, 0.6), 1, 500);
   }
 
   // Đóng dấu cái cộp thì khung hình cũng phải giật mình
@@ -872,7 +868,7 @@
     t = clamp(t, 0, total);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    if (t < tStart && media.length) { drawIntro(t); drawSiteLink(); return; }
+    if (t < tStart && media.length) { drawIntro(t); drawSiteLink(t); return; }
 
     const i = legAt(t), l = legs[i];
     const cam = cameraAt(t);
@@ -897,7 +893,7 @@
     if (out > 0) { END.draw(ctx, out, info); shake(END.shake(out, info)); }
     if (t < tStart) drawPlainTitle(t);
     drawImageryCredit(s);
-    drawSiteLink();
+    drawSiteLink(t);
   }
   // Thứ tự ở trên là thứ tự đè lên nhau. Đổi chỗ hai dòng là máy bay chui xuống dưới lòng đất.
 

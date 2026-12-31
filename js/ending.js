@@ -240,7 +240,7 @@
   }
 
   function summary(ctx, t, info, burst) { // phần chữ chung sau khi quấn xong
-    drawStamp(ctx, info.badge, info.stampSub, H * 0.855, t - burst - STAMP_AT);
+    drawStamp(ctx, info.badge, info.stampSub, H * 0.86, t - burst - STAMP_AT);
     text(ctx, info.closing, H * 0.942, 26, '#ffffff', ramp(t, burst + 0.85, burst + 1.1), 1, 600);
   }
 

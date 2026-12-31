@@ -1,3 +1,4 @@
+// nammoadidaphat dung bug nua
 /**
  * VideoExport — xuất MP4 720×1280 bằng WebCodecs (iOS 16.4+, Chrome, Edge).
  * Trình duyệt không có WebCodecs thì quay trực tiếp canvas bằng MediaRecorder.

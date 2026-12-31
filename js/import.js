@@ -1,3 +1,4 @@
+// nammoadidaphat dung bug nua
 // Đọc file JSON Timeline của Google Maps thành danh sách [{ name, lat, lng }]
 (function () {
     const MERGE_KM = 0.5;

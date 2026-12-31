@@ -1,3 +1,4 @@
+// nammoadidaphat dung bug nua
 /**
  * Ending — cái kết của video.
  * "Đi xa": các đường bay tụ thành quả cầu ánh sáng, máy bay kéo dải cực quang quấn quanh Trái Đất,

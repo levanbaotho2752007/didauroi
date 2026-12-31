@@ -1,3 +1,4 @@
+// nammoadidaphat dung bug nua
 /**
  * Globe — quả địa cầu 3D (Three.js) cho video "Đi Đâu Rồi?"
  * Nguyên tắc: mỗi khung hình là hàm thuần của trạng thái truyền vào (không có animation ngầm),

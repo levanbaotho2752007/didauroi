@@ -1,3 +1,4 @@
+// nammoadidaphat dung bug nua
 // Đa ngôn ngữ Việt / Anh. Dùng: setLang('en'), t('total_distance', { km: 120 }), currentLang
 (function () {
     const STRINGS = {

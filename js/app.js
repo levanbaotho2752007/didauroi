@@ -1,3 +1,4 @@
+// nammoadidaphat dung bug nua
 /**
  * App: mọi thứ người dùng bấm được trên trang đều đi qua đây.
  * Phần vẽ video nằm ở engine.js, file này chỉ lo hỏi han và chạy việc vặt.

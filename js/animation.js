@@ -374,6 +374,7 @@
           if (distEl) {
             var km = routeProgress * (cfg.totalDistanceKm || 0);
             distEl.textContent = '+' + distFmt.format(km) + ' km';
+            setDisplay(distEl, 'block');
             setOpacity(distEl, 1);
           }
 
@@ -392,12 +393,14 @@
             // Nếu location có thông tin tháng (từ Google Maps JSON hoặc user nhập)
             if (loc && loc.month) {
               monthEl.textContent = 'tháng ' + loc.month;
+              setDisplay(monthEl, 'block');
               setOpacity(monthEl, 1);
             } else if (loc && loc.date) {
               // Parse date string để lấy tháng
               var d = new Date(loc.date);
               if (!isNaN(d.getTime())) {
                 monthEl.textContent = 'tháng ' + (d.getMonth() + 1);
+                setDisplay(monthEl, 'block');
                 setOpacity(monthEl, 1);
               }
             }
@@ -524,6 +527,7 @@
             var lapsEl = $('earth-laps');
             var lapsNumEl = $('earth-laps-number');
             if (lapsEl && lapsNumEl) {
+              setDisplay(lapsEl, 'block');
               setOpacity(lapsEl, 1);
               var currentLaps = orbitP * earthLaps;
               lapsNumEl.textContent = currentLaps.toFixed(2).replace('.', ',');
@@ -551,6 +555,7 @@
           var lapsEl2 = $('earth-laps');
           var lapsNumEl2 = $('earth-laps-number');
           if (lapsEl2 && lapsNumEl2) {
+            setDisplay(lapsEl2, 'block');
             setOpacity(lapsEl2, 1);
             lapsNumEl2.textContent = earthLaps.toFixed(2).replace('.', ',');
           }
@@ -558,6 +563,7 @@
           // Stats overlay — fade in
           var statsOv = $('stats-overlay');
           if (statsOv) {
+            setDisplay(statsOv, 'flex');
             setOpacity(statsOv, fadeStats);
             var nTrips = cfg.locations ? cfg.locations.length : 0;
             var statsKmEl = $('stats-km');

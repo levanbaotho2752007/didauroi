@@ -33,7 +33,7 @@
             placeholder_custom_end: 'Ví dụ: Hẹn gặp lại năm sau',
             label_intro_media: 'Ảnh/video mở đầu (tối đa 3)',
 
-            btn_generate: '🎬 Tạo Video',
+            btn_generate: '🎬 Bắt đầu dựng video',
             btn_sample: 'Xem mẫu',
             btn_back: '← Quay lại',
             preview_title: 'Xem trước & Xuất video',
@@ -41,6 +41,7 @@
             btn_export: '📥 Xuất MP4',
             export_processing: 'Đang xử lý...',
             export_done: 'Xong! Đang tải xuống...',
+            status_elapsed: '⏱ {s}s',
 
             branding: 'Đi Đâu Rồi',
             km_comparison: 'Bằng {n} lần chiều dài Việt Nam',
@@ -86,7 +87,7 @@
             placeholder_custom_end: 'e.g. See you next year',
             label_intro_media: 'Intro photos/videos (max 3)',
 
-            btn_generate: '🎬 Generate Video',
+            btn_generate: '🎬 Start building video',
             btn_sample: 'View sample',
             btn_back: '← Back',
             preview_title: 'Preview & Export',
@@ -94,6 +95,7 @@
             btn_export: '📥 Export MP4',
             export_processing: 'Processing...',
             export_done: 'Done! Downloading...',
+            status_elapsed: '⏱ {s}s',
 
             branding: 'Where Did You Go',
             km_comparison: 'Equal to {n}x the length of Vietnam',

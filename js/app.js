@@ -243,6 +243,13 @@
     var btn = $('btn-generate');
     var origText = btn ? btn.textContent : '';
 
+    // Bộ đếm thời gian: hiển thị số giây đã trôi qua trên nút
+    var elapsed = 0;
+    var timer = setInterval(function () {
+      elapsed++;
+      if (btn) btn.textContent = t('status_elapsed').replace('{s}', elapsed);
+    }, 1000);
+
     // Geocode các điểm chưa có tọa độ
     var needGeocode = [state.home].concat(state.locations)
       .filter(function (loc) { return !loc.lat || !loc.lng; });
@@ -293,6 +300,8 @@
     AnimationEngine.prepare(config);
     state.animController = AnimationEngine.play();
 
+    // Dừng bộ đếm, khôi phục text nút
+    clearInterval(timer);
     if (btn) btn.textContent = origText;
   }
 

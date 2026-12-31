@@ -333,20 +333,120 @@
         : '~' + estimatedSec + ' giây';
       updateProgress(0, 'Đang tải bộ mã hoá... (ước tính ' + estText + ')');
 
-      var ff;
+      var canvas = document.getElementById('record-canvas');
+      var ctx = canvas.getContext('2d');
+
+      // Thử load FFmpeg trước, nếu thất bại → fallback MediaRecorder
+      var ff = null;
+      var useMediaRecorder = false;
       try {
         ff = await ensureFFmpeg();
       } catch (e) {
-        showProgress(false);
-        alert('Không tải được FFmpeg: ' + e.message);
-        throw e;
+        // FFmpeg không load được (iOS Safari, thiếu SharedArrayBuffer, v.v.)
+        // → chuyển sang MediaRecorder fallback
+        if (typeof MediaRecorder !== 'undefined') {
+          useMediaRecorder = true;
+        } else {
+          showProgress(false);
+          alert('Trình duyệt không hỗ trợ xuất video. Hãy dùng Chrome trên máy tính.');
+          throw e;
+        }
       }
 
-      var canvas = document.getElementById('record-canvas');
-      var ctx = canvas.getContext('2d');
-      var frameStartTime = performance.now(); // đo thời gian thực tế
+      var frameStartTime = performance.now();
 
-      // Vòng lặp chụp frame
+      if (useMediaRecorder) {
+        // === FALLBACK: MediaRecorder + canvas.captureStream() ===
+        // Hoạt động trên iOS Safari, không cần SharedArrayBuffer
+        updateProgress(0, 'Đang ghi video trực tiếp... (ước tính ' + estText + ')');
+
+        // Chọn mime type phù hợp — Safari hỗ trợ mp4, Chrome hỗ trợ webm
+        var mimeType = 'video/mp4';
+        if (typeof MediaRecorder.isTypeSupported === 'function') {
+          if (MediaRecorder.isTypeSupported('video/mp4;codecs=avc1')) {
+            mimeType = 'video/mp4;codecs=avc1';
+          } else if (MediaRecorder.isTypeSupported('video/mp4')) {
+            mimeType = 'video/mp4';
+          } else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) {
+            mimeType = 'video/webm;codecs=vp9';
+          } else if (MediaRecorder.isTypeSupported('video/webm')) {
+            mimeType = 'video/webm';
+          }
+        }
+        var fileExt = mimeType.startsWith('video/webm') ? 'webm' : 'mp4';
+
+        var stream = canvas.captureStream(fps);
+        var recorder = new MediaRecorder(stream, {
+          mimeType: mimeType.split(';')[0], // MediaRecorder chỉ cần phần trước dấu ;
+          videoBitsPerSecond: 5000000 // 5 Mbps
+        });
+        var chunks = [];
+        recorder.ondataavailable = function (e) { if (e.data.size > 0) chunks.push(e.data); };
+
+        var recDone = new Promise(function (resolve) {
+          recorder.onstop = function () { resolve(); };
+        });
+        recorder.start(100); // thu chunk mỗi 100ms
+
+        // Render từng frame theo real-time (MediaRecorder ghi từ canvas stream)
+        for (var i = 0; i < totalFrames; i++) {
+          if (cancelled) {
+            recorder.stop();
+            showProgress(false);
+            return null;
+          }
+
+          var t = i / fps;
+          AnimationEngine.renderFrame(t);
+          MapEngine.renderToCanvas(ctx);
+          drawOverlays(ctx);
+
+          // Chờ 1 frame time để MediaRecorder kịp capture
+          await new Promise(function (r) { requestAnimationFrame(r); });
+
+          var frac = (i + 1) / totalFrames * 0.9;
+          var elapsedMs = performance.now() - frameStartTime;
+          var msPerFrame = elapsedMs / (i + 1);
+          var remainSec = Math.ceil((totalFrames - i - 1) * msPerFrame / 1000);
+          var remMin = Math.floor(remainSec / 60);
+          var remSec = remainSec % 60;
+          var remainText = remMin > 0
+            ? '~' + remMin + ':' + (remSec < 10 ? '0' : '') + remSec + ' còn lại'
+            : '~' + remainSec + 's còn lại';
+          updateProgress(frac, 'Frame ' + (i + 1) + '/' + totalFrames + ' · ' + remainText);
+          if (config.onProgress) config.onProgress(frac);
+        }
+
+        recorder.stop();
+        await recDone;
+
+        updateProgress(0.95, 'Đang xuất file...');
+        var mp4Blob = new Blob(chunks, { type: mimeType.split(';')[0] });
+
+        // Tải về
+        var url = URL.createObjectURL(mp4Blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'di-dau-roi-' + (config.year || new Date().getFullYear()) + '.' + fileExt;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+
+        var totalSec = Math.round((performance.now() - frameStartTime) / 1000);
+        var tMin = Math.floor(totalSec / 60);
+        var tSec = totalSec % 60;
+        var doneText = tMin > 0
+          ? 'Hoàn tất! (' + tMin + ':' + (tSec < 10 ? '0' : '') + tSec + ')'
+          : 'Hoàn tất! (' + totalSec + 's)';
+        updateProgress(1, doneText);
+        if (config.onProgress) config.onProgress(1);
+        if (config.onComplete) config.onComplete(mp4Blob);
+        setTimeout(function () { showProgress(false); }, 3000);
+        return mp4Blob;
+      }
+
+      // === CÁCH CHÍNH: FFmpeg frame-by-frame ===
       updateProgress(0, 'Chụp frame 0/' + totalFrames + ' · ' + estText);
       for (var i = 0; i < totalFrames; i++) {
         if (cancelled) {

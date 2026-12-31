@@ -53,7 +53,9 @@
             status_geocoding: 'Đang tìm tọa độ...',
             status_routing: 'Đang tính đường...',
             status_rendering: 'Đang render...',
-            places: 'nơi'
+            places: 'nơi',
+            transport_title: 'Chọn phương tiện mỗi chặng',
+            transport_confirm: 'Bắt đầu dựng video ▶'
         },
         en: {
             app_title: 'Where Did You Go?',
@@ -107,7 +109,9 @@
             status_geocoding: 'Finding coordinates...',
             status_routing: 'Calculating routes...',
             status_rendering: 'Rendering...',
-            places: 'places'
+            places: 'places',
+            transport_title: 'Choose transport for each leg',
+            transport_confirm: 'Start building video ▶'
         }
     };
 

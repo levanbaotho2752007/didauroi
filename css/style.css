@@ -220,7 +220,9 @@ input[type=file]::file-selector-button { min-height: 44px; margin-right: 10px; p
 .check input { flex: none; width: 24px; height: 24px; accent-color: var(--cover); }
 .media-preview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .media-preview:not(:empty) { margin-top: 10px; }
-.media-item { display: block; padding: 0; background: var(--paper-light); border: 3px solid #fff; outline: 1px solid var(--line); }
+.media-slot { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.media-swap { min-height: 46px; padding: 4px; font-size: 15px; line-height: 1.25; background: var(--paper-light); border: 1px solid var(--ink); border-radius: 6px; }
+.media-item { display: block; width: 100%; padding: 0; background: var(--paper-light); border: 3px solid #fff; outline: 1px solid var(--line); }
 .media-item canvas { display: block; width: 100%; background: var(--line); }
 .media-item span { display: block; padding: 8px 2px; font-size: 15px; font-weight: 600; }
 

@@ -346,36 +346,60 @@
     renderPlaces(); // số km trên con dấu tính từ nhà
   }
 
-  // Mỗi file một ô hình nhỏ, bấm vào là mở tiệm chỉnh ảnh
+  // Chọn file ở nút lớn: thay cả bộ
   function showIntroFiles(event) {
-    const items = Array.from(event.target.files || []).slice(0, 3).map(file => ({ file, crop: Crop.fresh() }));
-    state.introFiles = items;
-    $('media-preview').replaceChildren(...items.map(item => {
-      const b = el('button', 'media-item');
-      b.type = 'button';
-      b.disabled = true;
-      const canvas = el('canvas');
-      canvas.width = 270;
-      canvas.height = 480;
-      b.append(canvas, el('span', '', t('crop_open')));
-      const paint = () => Crop.draw(canvas.getContext('2d'), item.media, item.crop, 270, 480);
+    state.introFiles = Array.from(event.target.files || []).slice(0, 3).map(file => ({ file, crop: Crop.fresh() }));
+    $('media-preview').replaceChildren(...state.introFiles.map(mediaSlot));
+  }
 
-      item.ready = Crop.load(item.file).then(media => {
-        item.media = media;
+  // Một ô hình nhỏ: bấm vào hình để căn chỉnh, bấm "Đổi" để thay đúng tấm đó, mấy tấm kia không bị vạ lây
+  function mediaSlot(item) {
+    const slot = el('div', 'media-slot');
+    const open = el('button', 'media-item');
+    open.type = 'button';
+    const canvas = el('canvas');
+    canvas.width = 270;
+    canvas.height = 480;
+    open.append(canvas, el('span', '', t('crop_open')));
+    const paint = () => {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 270, 480); // ảnh PNG trong suốt mà không lau bảng trước là thấy người cũ hiện về
+      Crop.draw(ctx, item.media, item.crop, 270, 480);
+    };
+
+    const picker = el('input');
+    picker.type = 'file';
+    picker.accept = 'image/*,video/*';
+    picker.hidden = true;
+    const swap = el('button', 'media-swap', t('media_swap'));
+    swap.type = 'button';
+    swap.addEventListener('click', () => picker.click());
+
+    const use = file => {
+      open.disabled = swap.disabled = true;
+      item.ready = Crop.load(file).then(media => {
+        Object.assign(item, { file, media, crop: Crop.fresh() });
         paint();
-        b.disabled = false;
-      }).catch(e => { // file hư thì mời ra ngoài, mấy tấm còn lại vẫn chơi tiếp
-        console.warn('Không đọc được', item.file.name, e);
-        toast(t('err_media', { name: item.file.name }));
+      }).catch(e => {
+        console.warn('Không đọc được', file.name, e);
+        toast(t('err_media', { name: file.name }));
+        if (item.media) return; // đổi hụt thì giữ tấm cũ, tình cũ không rủ cũng tới
         state.introFiles = state.introFiles.filter(x => x !== item);
-        b.remove();
-      });
-      b.addEventListener('click', async () => {
-        const crop = await Crop.edit(item.media, item.crop);
-        if (crop) { item.crop = crop; paint(); }
-      });
-      return b;
-    }));
+        slot.remove();
+      }).finally(() => { open.disabled = swap.disabled = false; });
+    };
+
+    picker.addEventListener('change', () => {
+      if (picker.files[0]) use(picker.files[0]);
+      picker.value = '';
+    });
+    open.addEventListener('click', async () => {
+      const crop = await Crop.edit(item.media, item.crop);
+      if (crop) { item.crop = crop; paint(); }
+    });
+    slot.append(open, swap, picker);
+    use(item.file);
+    return slot;
   }
 
   /* ========== Lộ trình (đi đâu về đâu khai hết) ========== */

@@ -3,7 +3,7 @@
     const STRINGS = {
         vi: {
             app_title: 'Đi Đâu Rồi?',
-            app_subtitle: 'Tạo video bản đồ hành trình cho TikTok',
+            app_subtitle: 'Nhập những nơi bạn đã đi, nhận về một clip bản đồ dọc để đăng TikTok. Miễn phí, dựng ngay trên máy bạn.',
 
             mode_dixa: 'Đi xa',
             mode_dixa_desc: 'Tỉnh khác, nước khác',
@@ -15,7 +15,7 @@
             label_locations: 'Những nơi bạn đã đi',
             placeholder_add: 'Thêm địa điểm...',
             btn_add: 'Thêm',
-            btn_import: '📁 Nhập từ Google Maps JSON',
+            btn_import: 'Nhập từ file Google Maps (JSON)',
 
             label_customize: 'Chỉnh clip của bạn',
             label_opening_text: 'Chữ mở đầu',
@@ -31,14 +31,14 @@
             end_custom: 'Tùy chỉnh text',
             end_both: 'Cả hai',
             placeholder_custom_end: 'Ví dụ: Hẹn gặp lại năm sau',
-            label_intro_media: 'Ảnh/video mở đầu (tối đa 3)',
+            label_intro_media: 'Ảnh hoặc video mở đầu (tối đa 3)',
 
-            btn_generate: '🎬 Bắt đầu dựng video',
-            btn_sample: 'Xem mẫu',
-            btn_back: '← Quay lại',
-            preview_title: 'Xem trước & Xuất video',
-            btn_play: '▶ Phát',
-            btn_export: '📥 Xuất MP4',
+            btn_generate: 'Dựng video',
+            btn_sample: 'Thử với lộ trình mẫu',
+            btn_back: 'Quay lại',
+            preview_title: 'Clip của bạn',
+            btn_play: 'Xem lại',
+            btn_export: 'Xuất MP4',
             export_processing: 'Đang xử lý...',
             export_done: 'Xong! Đang tải xuống...',
             status_elapsed: '⏱ {s}s',
@@ -55,18 +55,20 @@
             status_rendering: 'Đang render...',
             places: 'nơi',
             transport_title: 'Chọn phương tiện mỗi chặng',
-            transport_confirm: 'Bắt đầu dựng video ▶',
+            transport_confirm: 'Dựng {n} chặng', transport_all: 'Đổi hết thành',
+            vehicle_plane: 'Máy bay', vehicle_car: 'Ô tô', vehicle_moto: 'Xe máy', vehicle_bicycle: 'Xe đạp', vehicle_train: 'Tàu hỏa', vehicle_boat: 'Thuyền',
+            places_count: '{n} nơi', visited: 'ghé {n} lần', remove_place: 'Xóa {name}',
+            made_by: 'Làm bởi levanbaotho2752007.github.io/didauroi',
             label_return_home: 'Quay về nhà giữa các chuyến',
             label_extras: 'Hiện tháng (khi nhập từ Google Maps JSON)',
             status_loading_map: 'Đang tải ảnh vệ tinh...',
             export_eta: 'Đang dựng video, còn khoảng {s} giây ·',
-            video_duration: 'Video dài {s} giây',
+            video_duration: 'Dài {s} giây, chiếu đủ {n} chặng',
             err_export_unsupported: 'Trình duyệt không hỗ trợ xuất video. Hãy cập nhật iOS hoặc dùng Chrome.',
             stat_places: 'ĐỊA ĐIỂM', stat_flights: 'CHUYẾN BAY', stat_trips: 'CHUYẾN ĐI',
             stat_countries: 'QUỐC GIA &\nVÙNG LÃNH THỔ', stat_km: 'KM', stat_laps: 'vòng Trái Đất',
             month_label: 'Tháng {n}',
             stamp_sub: 'HỘ CHIẾU {year}  •  {km} KM',
-            video_highlights: 'chiếu {n}/{all} chặng nổi bật, tổng km vẫn tính đủ',
             label_duration: 'Độ dài clip', duration_auto: 'Tự động', duration_custom: 'Số giây',
             unnamed: 'Nơi chưa rõ tên', east_sea: 'BIỂN ĐÔNG',
             stat_local_trips: 'chuyến loanh quanh', end_detail: '{trips} chuyến  •  {countries} quốc gia',
@@ -76,7 +78,7 @@
         },
         en: {
             app_title: 'Where Did You Go?',
-            app_subtitle: 'Create travel map videos for TikTok',
+            app_subtitle: 'List the places you went and get a vertical map clip for TikTok. Free, and made right on your device.',
 
             mode_dixa: 'Long trip',
             mode_dixa_desc: 'Other provinces, countries',
@@ -88,7 +90,7 @@
             label_locations: "Places you've been",
             placeholder_add: 'Add a place...',
             btn_add: 'Add',
-            btn_import: '📁 Import from Google Maps JSON',
+            btn_import: 'Import a Google Maps file (JSON)',
 
             label_customize: 'Customize your clip',
             label_opening_text: 'Opening text',
@@ -106,12 +108,12 @@
             placeholder_custom_end: 'e.g. See you next year',
             label_intro_media: 'Intro photos/videos (max 3)',
 
-            btn_generate: '🎬 Start building video',
-            btn_sample: 'View sample',
-            btn_back: '← Back',
-            preview_title: 'Preview & Export',
-            btn_play: '▶ Play',
-            btn_export: '📥 Export MP4',
+            btn_generate: 'Build video',
+            btn_sample: 'Try a sample route',
+            btn_back: 'Back',
+            preview_title: 'Your clip',
+            btn_play: 'Replay',
+            btn_export: 'Export MP4',
             export_processing: 'Processing...',
             export_done: 'Done! Downloading...',
             status_elapsed: '⏱ {s}s',
@@ -128,18 +130,20 @@
             status_rendering: 'Rendering...',
             places: 'places',
             transport_title: 'Choose transport for each leg',
-            transport_confirm: 'Start building video ▶',
+            transport_confirm: 'Build {n} legs', transport_all: 'Set all to',
+            vehicle_plane: 'Plane', vehicle_car: 'Car', vehicle_moto: 'Motorbike', vehicle_bicycle: 'Bicycle', vehicle_train: 'Train', vehicle_boat: 'Boat',
+            places_count: '{n} places', visited: 'visited {n} times', remove_place: 'Remove {name}',
+            made_by: 'Made with levanbaotho2752007.github.io/didauroi',
             label_return_home: 'Return home between trips',
             label_extras: 'Show month (Google Maps JSON imports)',
             status_loading_map: 'Loading satellite imagery...',
             export_eta: 'Building video, about {s}s left ·',
-            video_duration: 'Video length: {s}s',
+            video_duration: '{s} seconds, all {n} legs shown',
             err_export_unsupported: 'This browser cannot export video. Update iOS or use Chrome.',
             stat_places: 'PLACES', stat_flights: 'FLIGHTS', stat_trips: 'TRIPS',
             stat_countries: 'COUNTRIES &\nTERRITORIES', stat_km: 'KM', stat_laps: 'laps around Earth',
             month_label: 'Month {n}',
             stamp_sub: 'PASSPORT {year}  •  {km} KM',
-            video_highlights: 'showing {n} of {all} legs, totals include all',
             label_duration: 'Clip length', duration_auto: 'Auto', duration_custom: 'Seconds',
             unnamed: 'Unnamed place', east_sea: 'EAST SEA',
             stat_local_trips: 'trips around town', end_detail: '{trips} trips  •  {countries} countries',
@@ -170,8 +174,8 @@
         document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
             el.placeholder = t(el.dataset.i18nPlaceholder);
         });
-        document.getElementById('btn-vi')?.classList.toggle('active', lang === 'vi');
-        document.getElementById('btn-en')?.classList.toggle('active', lang === 'en');
+        document.getElementById('btn-vi')?.setAttribute('aria-pressed', lang === 'vi');
+        document.getElementById('btn-en')?.setAttribute('aria-pressed', lang === 'en');
     }
 
     window.t = t;

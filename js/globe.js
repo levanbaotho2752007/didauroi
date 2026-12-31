@@ -161,6 +161,7 @@
     if (esriAlpha(camD) > 0) visit(roots(ESRI).filter(visible));
     return { draw: draw, missing: missing };
   }
+  // Tóm tắt: nhìn gần thì chẻ ô vuông làm bốn, chẻ tới khi nào nét thì thôi. Nhìn xa thì khỏi, lười có lý do.
 
   /* ========== Đường nét (ribbon có bề rộng tính theo pixel) ========== */
 
@@ -185,6 +186,9 @@
     ' if(soft>.5)aa=pow(1.-abs(vS),2.);', // quầng sáng: mờ dần ra mép
     ' gl_FragColor=vec4(c,opacity*aa);}'
   ].join('\n');
+
+  // Đống GLSL trên kia: WebGL không vẽ được đường dày hơn 1px nên phải tự đan thành dải băng.
+  // Năm 2027 rồi mà vẽ cái đường kẻ còn khổ vậy đó.
 
   // pts: Vector3[]; color: một màu, hoặc mảng 3 màu chuyển dần từ đầu tới cuối đường
   function makeLine(pts, color, width) {
@@ -247,6 +251,8 @@
     group.add(fill);
     countries[code] = { fill: group, lines: lines };
   }
+  // Tô màu cả nước Mỹ mà không cần cắt tam giác tử tế: cứ vẽ quạt bừa rồi lật bit, chỗ nào bị lật lẻ lần thì là đất.
+  // Nghe như bùa, nhưng chạy.
 
   function drawCountry(code, alpha) {
     var c = countries[code];

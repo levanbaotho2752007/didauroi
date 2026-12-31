@@ -66,6 +66,8 @@
       m[0] * x + m[4] * y + m[8] * depth, m[1] * x + m[5] * y + m[9] * depth, m[2] * x + m[6] * y + m[10] * depth
     ).multiplyScalar(RING);
   }
+  // Vòng dây này gắn vào camera chứ không gắn vào Trái Đất. Trái Đất quay kệ nó, dây vẫn nằm đẹp trong khung.
+  // Gian lận? Điện ảnh gọi là "nghệ thuật sắp đặt".
 
   function wrapState(t, info) {
     var p = plan(info), e = ease(ramp(t, WRAP, p.burst));
@@ -74,7 +76,7 @@
   }
 
   var trail = [];
-  // Sợi len để lại phía sau, đưa vào cảnh 3D để tự khuất sau địa cầu
+  // Dải cực quang để lại phía sau, đưa vào cảnh 3D để tự khuất sau địa cầu
   function updateTrail(t, info) {
     trail.forEach(G.removeLine); trail = [];
     if (t < WRAP || info.local) return;
@@ -218,6 +220,7 @@
     stampCache = { key: key, img: img };
     return img;
   }
+  // Đục 230 lỗ li ti cho giống dấu mộc phường: mực thì ít, công dân thì đông.
 
   function drawStamp(ctx, main, sub, y, t) {
     if (t <= -0.16 || !main) return;

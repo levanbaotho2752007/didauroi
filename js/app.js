@@ -1,434 +1,364 @@
-// App Controller — nối tất cả module lại, xử lý tương tác người dùng
+/**
+ * App: mọi thứ người dùng bấm được trên trang đều đi qua đây.
+ * Phần vẽ video nằm ở engine.js, file này chỉ lo hỏi han và chạy việc vặt.
+ */
 ;(function () {
   'use strict';
 
-  var state = {
+  const state = {
     mode: 'dixa',
-    home: null,            // { name, lat, lng }
-    locations: [],         // [{ name, lat, lng }]
-    introMediaFiles: [],   // File objects
-    animController: null
+    home: null,        // { name, lat, lng }
+    places: [],        // [{ name, lat, lng, count?, month? }]
+    introFiles: []
   };
 
-  // Cache cho autocomplete: input → { lat, lng }
-  var pendingGeocode = {};
-  var debounceTimers = {};
-  // Touch drag state cho mobile reorder
-  var touchDragFrom = null;
-  var touchDragTo = null;
+  const VEHICLES = ['moto', 'car', 'plane', 'train', 'bicycle', 'boat'];
+  const ROAD_VEHICLES = ['moto', 'car', 'bicycle'];
 
-  /* ========== Helpers ========== */
+  const $ = id => document.getElementById(id);
+  const t = (key, params) => window.t(key, params);
+  const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 
-  function $(id) { return document.getElementById(id); }
-  var t = function (k, p) { return window.t ? window.t(k, p) : k; };
-
-  // Nominatim cho phép tối đa 1 request/giây
-  var lastNominatimCall = 0;
-  function nominatimFetch(query) {
-    var now = Date.now();
-    var wait = Math.max(0, 1000 - (now - lastNominatimCall));
-    return new Promise(function (resolve) {
-      setTimeout(function () {
-        lastNominatimCall = Date.now();
-        fetch('https://nominatim.openstreetmap.org/search?format=json&q='
-          + encodeURIComponent(query) + '&limit=5')
-          .then(function (r) { return r.json(); })
-          .then(resolve)
-          .catch(function () { resolve([]); });
-      }, wait);
-    });
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text; // luôn textContent: tên địa điểm đến từ file của người lạ
+    return node;
   }
 
-  /* ========== Chuyển chế độ ========== */
+  /* ========== Thông báo ========== */
 
-  function setMode(mode) {
-    state.mode = mode;
-    $('btn-dixa').classList.toggle('active', mode === 'dixa');
-    $('btn-noithanh').classList.toggle('active', mode === 'noithanh');
+  let toastTimer;
+  function toast(message) {
+    const box = $('toast');
+    box.textContent = message;
+    box.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove('show'), 3500);
   }
 
-  /* ========== Chuyển màn hình ========== */
+  /* ========== Tìm địa điểm (Nominatim) ========== */
 
-  function showScreen(id) {
-    document.querySelectorAll('.screen').forEach(function (el) {
-      el.classList.toggle('active', el.id === id);
-    });
+  // Nominatim miễn phí nhưng khó tính: mỗi giây chỉ hỏi một câu
+  let lastAsk = 0;
+  async function searchPlace(query) {
+    const wait = Math.max(0, lastAsk + 1000 - Date.now());
+    lastAsk = Date.now() + wait;
+    await sleep(wait);
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&q=' + encodeURIComponent(query));
+      return (await r.json()).map(p => ({
+        name: p.display_name.split(',')[0].trim(),
+        full: p.display_name,
+        lat: parseFloat(p.lat),
+        lng: parseFloat(p.lon)
+      }));
+    } catch (e) {
+      console.warn('Không tìm được địa điểm', e);
+      return [];
+    }
   }
 
-  /* ========== Autocomplete ========== */
+  function setupSearch(inputId, listId, onPick) {
+    const input = $(inputId), list = $(listId);
+    const close = () => { list.innerHTML = ''; };
+    let timer, round = 0;
 
-  function setupAutocomplete(inputId, suggestionsId, onSelect) {
-    var input = $(inputId);
-    var dropdown = $(suggestionsId);
-    if (!input || !dropdown) return;
-
-    input.addEventListener('input', function () {
-      var q = input.value.trim();
-      clearTimeout(debounceTimers[inputId]);
-      if (q.length < 2) { dropdown.innerHTML = ''; return; }
-
-      debounceTimers[inputId] = setTimeout(function () {
-        nominatimFetch(q).then(function (results) {
-          dropdown.innerHTML = '';
-          results.forEach(function (r) {
-            var div = document.createElement('div');
-            div.className = 'suggestion-item';
-            div.textContent = r.display_name;
-            div.addEventListener('mousedown', function (e) {
-              e.preventDefault(); // giữ focus, tránh blur đóng dropdown trước
-              input.value = r.display_name.split(',')[0].trim();
-              onSelect({
-                name: r.display_name.split(',')[0].trim(),
-                lat: parseFloat(r.lat),
-                lng: parseFloat(r.lon)
-              });
-              dropdown.innerHTML = '';
-            });
-            dropdown.appendChild(div);
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      const mine = ++round;
+      if (q.length < 2) return close();
+      timer = setTimeout(async () => {
+        const found = await searchPlace(q);
+        if (mine !== round) return; // người ta gõ tiếp rồi, kết quả cũ bỏ
+        close();
+        found.forEach(p => {
+          const item = el('div', 'suggestion-item', p.full);
+          item.addEventListener('mousedown', e => {
+            e.preventDefault(); // giữ con trỏ trong ô nhập, không thì danh sách biến mất trước khi kịp bấm
+            round++;
+            close();
+            onPick({ name: p.name, lat: p.lat, lng: p.lng });
           });
+          list.appendChild(item);
         });
       }, 300);
     });
-
-    // Đóng dropdown khi blur (delay nhỏ cho click kịp fire)
-    input.addEventListener('blur', function () {
-      setTimeout(function () { dropdown.innerHTML = ''; }, 200);
-    });
+    input.addEventListener('blur', () => setTimeout(close, 200));
   }
 
-  /* ========== Danh sách địa điểm ========== */
+  /* ========== Con đường và những cột mốc ========== */
 
-  function renderLocationList() {
-    var list = $('locations-list');
-    if (!list) return;
-    list.innerHTML = '';
-
-    state.locations.forEach(function (loc, idx) {
-      var div = document.createElement('div');
-      div.className = 'location-item';
-      div.draggable = true;
-      div.dataset.idx = idx;
-
-      div.innerHTML = '<span class="grip"></span>'
-        + '<span class="location-name"></span>'
-        + '<button class="delete-btn" type="button">\u2715</button>';
-
-      // Tên lấy từ file JSON của người dùng nên gán bằng textContent, không chèn vào HTML
-      div.querySelector('.location-name').textContent = loc.name || t('unnamed') + ' (' + loc.lat.toFixed(3) + ', ' + loc.lng.toFixed(3) + ')';
-
-      // Xóa
-      div.querySelector('.delete-btn').addEventListener('click', function () {
-        state.locations.splice(idx, 1);
-        renderLocationList();
-      });
-
-      // Drag & drop reorder (desktop)
-      div.addEventListener('dragstart', function (e) {
-        e.dataTransfer.setData('text/plain', idx);
-        div.classList.add('dragging');
-      });
-      div.addEventListener('dragend', function () {
-        div.classList.remove('dragging');
-      });
-      div.addEventListener('dragover', function (e) { e.preventDefault(); });
-      div.addEventListener('drop', function (e) {
-        e.preventDefault();
-        var fromIdx = parseInt(e.dataTransfer.getData('text/plain'));
-        var toIdx = idx;
-        if (fromIdx === toIdx) return;
-        var item = state.locations.splice(fromIdx, 1)[0];
-        state.locations.splice(toIdx, 0, item);
-        renderLocationList();
-      });
-
-      // Touch drag reorder (mobile — HTML5 drag không hoạt động trên touch)
-      var grip = div.querySelector('.grip');
-      grip.addEventListener('touchstart', function (e) {
-        e.preventDefault();
-        touchDragFrom = idx;
-        div.classList.add('dragging');
-      }, { passive: false });
-      grip.addEventListener('touchmove', function (e) {
-        e.preventDefault();
-        var touch = e.touches[0];
-        var el = document.elementFromPoint(touch.clientX, touch.clientY);
-        var target = el ? el.closest('.location-item') : null;
-        if (target && target.dataset.idx !== undefined) {
-          touchDragTo = parseInt(target.dataset.idx);
-        }
-      }, { passive: false });
-      grip.addEventListener('touchend', function () {
-        div.classList.remove('dragging');
-        if (touchDragFrom !== null && touchDragTo !== null && touchDragFrom !== touchDragTo) {
-          var item = state.locations.splice(touchDragFrom, 1)[0];
-          state.locations.splice(touchDragTo, 0, item);
-          renderLocationList();
-        }
-        touchDragFrom = null;
-        touchDragTo = null;
-      });
-
-      list.appendChild(div);
-    });
+  // Khoảng cách đường chim bay, công thức haversine
+  function kmBetween(a, b) {
+    const rad = Math.PI / 180;
+    const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
+      + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lng - a.lng) * rad / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(h));
   }
 
-  /* ========== Thêm địa điểm ========== */
+  const nameOf = p => p.name || t('unnamed');
 
-  // Lưu tạm kết quả geocode từ autocomplete
-  var addLocationPending = null;
-
-  function addLocationFromInput() {
-    var input = $('add-location-input');
-    var name = input.value.trim();
-    if (!name) return;
-
-    if (addLocationPending && addLocationPending.name === name) {
-      // Đã geocode qua autocomplete
-      state.locations.push(addLocationPending);
-      addLocationPending = null;
-      input.value = '';
-      renderLocationList();
-      return;
-    }
-
-    // Geocode thủ công
-    nominatimFetch(name).then(function (results) {
-      if (!results.length) { alert(t('err_geocode_fail')); return; }
-      var r = results[0];
-      state.locations.push({
-        name: r.display_name.split(',')[0].trim(),
-        lat: parseFloat(r.lat),
-        lng: parseFloat(r.lon)
-      });
-      input.value = '';
-      renderLocationList();
-    });
+  function movePlace(from, to) {
+    if (from === to || from === null || to === null) return;
+    state.places.splice(to, 0, state.places.splice(from, 1)[0]);
+    renderPlaces();
   }
 
-  /* ========== Media upload ========== */
+  function milestone(place, index) {
+    const row = el('li', 'location-item');
+    row.draggable = true;
+    row.dataset.idx = index;
 
-  function handleMediaUpload(event) {
-    var files = Array.from(event.target.files || []).slice(0, 3);
-    state.introMediaFiles = files;
+    const post = el('span', 'post');
+    post.append(el('span', 'post-cap', 'km'));
+    post.append(el('b', '', state.home ? Math.round(kmBetween(state.home, place)).toLocaleString('vi-VN') : '?'));
 
-    var preview = $('media-preview');
-    if (!preview) return;
-    preview.innerHTML = '';
+    const text = el('span', 'location-text');
+    text.append(el('span', 'location-name', nameOf(place)));
+    const note = place.count ? t('visited', { n: place.count }) : place.name ? '' : place.lat.toFixed(3) + ', ' + place.lng.toFixed(3);
+    if (note) text.append(el('small', '', note));
 
-    files.forEach(function (file) {
-      var el;
-      if (file.type.startsWith('video/')) {
-        el = document.createElement('video');
-        el.muted = true;
-        el.controls = true;
-      } else {
-        el = document.createElement('img');
-      }
-      el.src = URL.createObjectURL(file);
-      el.className = 'media-thumb';
-      preview.appendChild(el);
-    });
+    const grip = el('span', 'grip');
+    grip.setAttribute('aria-hidden', 'true');
+    const remove = el('button', 'delete-btn', '✕');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', t('remove_place', { name: nameOf(place) }));
+    remove.addEventListener('click', () => { state.places.splice(index, 1); renderPlaces(); });
+
+    row.append(post, text, grip, remove);
+    makeDraggable(row, grip, index);
+    return row;
   }
 
-  /* ========== Import từ Google Maps JSON ========== */
+  function makeDraggable(row, grip, index) {
+    // Máy tính: kéo thả kiểu HTML5
+    row.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', index); row.classList.add('dragging'); });
+    row.addEventListener('dragend', () => row.classList.remove('dragging'));
+    row.addEventListener('dragover', e => e.preventDefault());
+    row.addEventListener('drop', e => { e.preventDefault(); movePlace(Number(e.dataTransfer.getData('text/plain')), index); });
 
-  window.onLocationsImported = function (locations) {
-    state.locations = state.locations.concat(locations);
-    renderLocationList();
-  };
+    // Điện thoại: tự theo dõi ngón tay
+    let over = null;
+    grip.addEventListener('touchstart', e => { e.preventDefault(); over = null; row.classList.add('dragging'); }, { passive: false });
+    grip.addEventListener('touchmove', e => {
+      e.preventDefault();
+      const finger = e.touches[0];
+      const target = document.elementFromPoint(finger.clientX, finger.clientY)?.closest('.location-item');
+      if (target) over = Number(target.dataset.idx);
+    }, { passive: false });
+    grip.addEventListener('touchend', () => { row.classList.remove('dragging'); movePlace(index, over); });
+  }
+  // HTML5 có sẵn kéo thả, nhưng trên điện thoại thì "có sẵn" nghĩa là "tự làm đi em".
 
-  /* ========== Transport Picker ========== */
-
-  // Tính khoảng cách Haversine giữa 2 điểm (km)
-  function haversineDist(lat1, lng1, lat2, lng2) {
-    var R = 6371;
-    var dLat = (lat2 - lat1) * Math.PI / 180;
-    var dLng = (lng2 - lng1) * Math.PI / 180;
-    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-      + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180)
-        * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  function renderPlaces() {
+    const list = $('locations-list');
+    list.replaceChildren(...state.places.map(milestone));
+    $('places-count').textContent = state.places.length ? t('places_count', { n: state.places.length }) : '';
   }
 
-  // Tự chọn vehicle mặc định dựa vào khoảng cách
-  function autoVehicle(distKm) {
-    if (distKm > 500) return 'plane';
-    return distKm > 100 ? 'car' : 'moto';
+  function addPlace(place) {
+    state.places.push(place);
+    $('add-location-input').value = '';
+    renderPlaces();
+    $('locations-list').lastElementChild.scrollIntoView({ block: 'nearest' });
   }
 
-  // Lập lộ trình: xuất phát từ nhà, và (nếu bật) quay về nhà giữa các chuyến.
-  // Nơi kế tiếp gần nơi đang đứng hơn là gần nhà → coi như cùng một chuyến, đi thẳng.
+  async function addTypedPlace() {
+    const q = $('add-location-input').value.trim();
+    if (!q) return;
+    const [first] = await searchPlace(q);
+    if (first) addPlace({ name: first.name, lat: first.lat, lng: first.lng });
+    else toast(t('err_geocode_fail'));
+  }
+
+  function setHome(place) {
+    state.home = place;
+    $('home-input').value = place.name;
+    renderPlaces(); // số km trên cột mốc tính từ nhà
+  }
+
+  function showIntroFiles(event) {
+    state.introFiles = Array.from(event.target.files || []).slice(0, 3);
+    $('media-preview').replaceChildren(...state.introFiles.map(file => {
+      const node = el(file.type.startsWith('video/') ? 'video' : 'img');
+      if (node.tagName === 'VIDEO') node.muted = node.playsInline = true;
+      node.src = URL.createObjectURL(file);
+      return node;
+    }));
+  }
+
+  /* ========== Lộ trình ========== */
+
+  const defaultVehicle = km => km > 500 ? 'plane' : km > 100 ? 'car' : 'moto';
+
+  // Xuất phát từ nhà, đi hết các nơi, và (nếu bật) về nhà giữa các chuyến.
+  // Nơi kế tiếp gần chỗ đang đứng hơn là gần nhà thì coi như cùng một chuyến, đi thẳng luôn.
   function buildItinerary() {
-    var home = state.home, out = [home], back = $('return-home').checked;
-    var d = function (a, b) { return haversineDist(a.lat, a.lng, b.lat, b.lng); };
-    state.locations.forEach(function (loc) {
-      if (d(loc, home) < 0.3) return; // điểm trùng với nhà trong file JSON
-      var cur = out[out.length - 1];
-      if (back && d(cur, home) > 1 && d(loc, home) > 1 && d(cur, loc) >= Math.min(d(cur, home), d(loc, home))) out.push(home);
-      out.push(loc);
+    const home = state.home, goBack = $('return-home').checked;
+    const route = [home];
+    state.places.forEach(place => {
+      if (kmBetween(place, home) < 0.3) return; // file JSON hay ghi cả lúc mình nằm nhà
+      const here = route[route.length - 1];
+      const away = kmBetween(here, home) > 1 && kmBetween(place, home) > 1;
+      const nearer = Math.min(kmBetween(here, home), kmBetween(place, home));
+      if (goBack && away && kmBetween(here, place) >= nearer) route.push(home);
+      route.push(place);
     });
-    if (back && d(out[out.length - 1], home) > 1) out.push(home);
-    return out;
+    if (goBack && kmBetween(route[route.length - 1], home) > 1) route.push(home);
+    return route;
   }
+  // Máy tự đoán được khi nào bạn về nhà. Mẹ bạn thì không cần đoán, mẹ gọi.
 
-  // Đường bộ: lấy đường đi thật từ OSRM; lỗi mạng hoặc phải qua biển thì engine tự vẽ đường cong
+  // Đường đi thật từ OSRM. Lỗi mạng hay phải lội biển thì trả null, engine tự vẽ đường cong.
   async function fetchRoad(a, b) {
+    const url = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?geometries=geojson&overview=full`;
     try {
-      var r = await fetch('https://router.project-osrm.org/route/v1/driving/' + a.lng + ',' + a.lat + ';' + b.lng + ',' + b.lat + '?geometries=geojson&overview=full', { signal: AbortSignal.timeout(9000) });
-      var route = (await r.json()).routes[0];
+      const r = await fetch(url, { signal: AbortSignal.timeout(9000) });
+      const route = (await r.json()).routes[0];
       return { coords: route.geometry.coordinates, km: route.distance / 1000 };
     } catch (e) {
-      console.warn('OSRM lỗi, dùng đường cong', e);
+      console.warn('Không lấy được đường bộ, dùng đường cong', e);
       return null;
     }
   }
 
-  // Hiện bảng chọn phương tiện cho mỗi chặng
-  function showTransportPicker(allLocations) {
-    return new Promise(function (resolve) {
-      var overlay = document.createElement('div');
-      overlay.id = 'transport-picker-overlay';
-      overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto';
-
-      var panel = document.createElement('div');
-      panel.style.cssText = 'background:#1a1a2e;border-radius:16px;padding:20px;max-width:420px;width:100%;max-height:85vh;overflow-y:auto;color:#fff';
-
-      var title = document.createElement('h3');
-      title.textContent = t('transport_title') || 'Chọn phương tiện mỗi chặng';
-      title.style.cssText = 'margin:0 0 16px;font-size:18px;text-align:center';
-      panel.appendChild(title);
-
-      var ICONS = {
-        plane: '✈️', moto: '🏍️', car: '🚗', bicycle: '🚲', train: '🚂', boat: '⛵'
-      };
-      var LABELS = {
-        plane: 'Máy bay', moto: 'Xe máy', car: 'Ô tô', bicycle: 'Xe đạp', train: 'Tàu hỏa', boat: 'Thuyền'
-      };
-      var TYPES = ['plane', 'car', 'moto', 'bicycle', 'train', 'boat'];
-
-      var segments = [];
-      for (var i = 0; i < allLocations.length - 1; i++) {
-        var from = allLocations[i];
-        var to = allLocations[i + 1];
-        var dist = haversineDist(from.lat, from.lng, to.lat, to.lng);
-        segments.push({ from: from.name, to: to.name, dist: dist, vehicle: autoVehicle(dist) });
+  async function addRoads(stops) {
+    let next = 0;
+    const worker = async () => {
+      while (next + 1 < stops.length) {
+        const a = stops[next], b = stops[++next];
+        const road = ROAD_VEHICLES.includes(a.vehicle) ? await fetchRoad(a, b) : null;
+        if (road) a.road = road.coords;
+        a.km = road ? road.km : kmBetween(a, b);
+        showProgress(next / stops.length, t('status_routing'));
       }
+    };
+    await Promise.all([worker(), worker(), worker()]); // ba người cùng hỏi đường là đủ, đông quá máy chủ người ta cáu
+  }
 
-      // Render từng chặng
-      segments.forEach(function (seg, idx) {
-        var row = document.createElement('div');
-        row.style.cssText = 'margin-bottom:12px;padding:10px;background:rgba(255,255,255,.08);border-radius:10px';
+  /* ========== Bảng chọn phương tiện ========== */
 
-        var label = document.createElement('div');
-        label.style.cssText = 'font-size:13px;margin-bottom:8px;color:#ccc';
-        label.textContent = (seg.from || t('unnamed')) + ' → ' + (seg.to || t('unnamed')) + ' (' + Math.round(seg.dist) + 'km)';
-        row.appendChild(label);
+  function vehicleButton(type, onPick) {
+    const b = el('button', 'vehicle');
+    b.type = 'button';
+    b.dataset.type = type;
+    b.title = t('vehicle_' + type);
+    b.setAttribute('aria-label', b.title);
+    const img = el('img');
+    img.src = 'assets/vehicles/' + type + '.png';
+    img.alt = '';
+    b.append(img);
+    b.addEventListener('click', () => onPick(type));
+    return b;
+  }
 
-        var btns = document.createElement('div');
-        btns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+  // Trả về danh sách phương tiện, hoặc null nếu người dùng bấm quay lại
+  function pickVehicles(route) {
+    const legs = route.slice(1).map((to, i) => {
+      const km = kmBetween(route[i], to);
+      return { from: route[i], to, km, vehicle: defaultVehicle(km) };
+    });
 
-        TYPES.forEach(function (type) {
-          var b = document.createElement('button');
-          b.type = 'button';
-          b.textContent = ICONS[type] + ' ' + LABELS[type];
-          b.style.cssText = 'padding:6px 10px;border:2px solid transparent;border-radius:8px;background:rgba(255,255,255,.12);color:#fff;font-size:12px;cursor:pointer;transition:all .2s';
-          if (seg.vehicle === type) {
-            b.style.borderColor = '#4da6ff';
-            b.style.background = 'rgba(77,166,255,.25)';
-          }
-          b.addEventListener('click', function () {
-            seg.vehicle = type;
-            // Update UI
-            var allBtns = btns.querySelectorAll('button');
-            for (var bi = 0; bi < allBtns.length; bi++) {
-              allBtns[bi].style.borderColor = 'transparent';
-              allBtns[bi].style.background = 'rgba(255,255,255,.12)';
-            }
-            b.style.borderColor = '#4da6ff';
-            b.style.background = 'rgba(77,166,255,.25)';
-          });
-          btns.appendChild(b);
-        });
+    return new Promise(resolve => {
+      const overlay = el('div', 'sheet-back');
+      overlay.id = 'transport-picker-overlay';
+      const sheet = el('div', 'sheet');
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-label', t('transport_title'));
 
-        row.appendChild(btns);
-        panel.appendChild(row);
+      const list = el('div', 'legs');
+      const paint = [];
+      legs.forEach(leg => {
+        const row = el('div', 'leg');
+        const name = el('p', 'leg-name', nameOf(leg.from) + ' → ' + nameOf(leg.to));
+        name.append(el('small', '', Math.round(leg.km).toLocaleString('vi-VN') + ' km'));
+        const choices = el('div', 'vehicles');
+        const mark = () => choices.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.type === leg.vehicle));
+        VEHICLES.forEach(v => choices.append(vehicleButton(v, type => { leg.vehicle = type; mark(); })));
+        mark();
+        paint.push(mark);
+        row.append(name, choices);
+        list.append(row);
       });
 
-      // Nút xác nhận
-      var confirmBtn = document.createElement('button');
-      confirmBtn.textContent = t('transport_confirm') || 'Bắt đầu dựng video ▶';
-      confirmBtn.style.cssText = 'display:block;width:100%;padding:14px;margin-top:16px;border:none;border-radius:12px;background:linear-gradient(135deg,#4da6ff,#7c3aed);color:#fff;font-size:16px;font-weight:700;cursor:pointer';
-      confirmBtn.addEventListener('click', function () {
-        var vehicleMap = {};
-        segments.forEach(function (seg, idx) {
-          vehicleMap[idx] = seg.vehicle;
-        });
-        document.body.removeChild(overlay);
-        resolve(vehicleMap);
-      });
-      panel.appendChild(confirmBtn);
+      const all = el('div', 'leg leg-all');
+      all.append(el('p', 'leg-name', t('transport_all')));
+      const allChoices = el('div', 'vehicles');
+      VEHICLES.forEach(v => allChoices.append(vehicleButton(v, type => { legs.forEach(l => { l.vehicle = type; }); paint.forEach(f => f()); })));
+      all.append(allChoices);
 
-      overlay.appendChild(panel);
-      document.body.appendChild(overlay);
+      const finish = result => { overlay.remove(); document.body.classList.remove('locked'); resolve(result); };
+      const back = el('button', 'btn', t('btn_back'));
+      back.type = 'button';
+      back.addEventListener('click', () => finish(null));
+      const go = el('button', 'btn btn-main', t('transport_confirm', { n: legs.length }));
+      go.type = 'button';
+      go.addEventListener('click', () => finish(legs.map(l => l.vehicle)));
+      const foot = el('div', 'sheet-foot');
+      foot.append(back, go);
+
+      sheet.append(el('h2', '', t('transport_title')), all, list, foot);
+      overlay.append(sheet);
+      document.body.append(overlay);
+      document.body.classList.add('locked');
+      go.focus({ preventScroll: true });
     });
   }
 
-  /* ========== Sinh video ========== */
+  /* ========== Dựng, xem, xuất ========== */
+
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+    const hero = $('hero-clip');
+    if (id === 'app-screen') hero.play().catch(() => {}); else hero.pause();
+    scrollTo(0, 0);
+  }
+
+  function setBusy(busy) {
+    $('btn-play').disabled = $('btn-export').disabled = busy;
+  }
+
+  // ratio = null thì giấu thanh tiến trình đi
+  function showProgress(ratio, text) {
+    $('export-progress').hidden = ratio === null;
+    if (ratio === null) return;
+    $('progress-fill').style.width = Math.round(ratio * 100) + '%';
+    $('progress-text').textContent = text + (ratio ? ' ' + Math.round(ratio * 100) + '%' : '');
+  }
+
+  function showError(e) {
+    console.error(e);
+    showProgress(0, '⚠ ' + (e.message || e));
+  }
+
+  function showDuration() {
+    const { total, legs } = AnimationEngine.debug();
+    if (!legs) return; // chọn độ dài trước khi dựng
+    $('video-duration').textContent = t('video_duration', { s: Math.round(total), n: legs.length });
+  }
 
   async function startGeneration() {
-    if (!state.home) { alert(t('err_no_home')); return; }
-    if (!state.locations.length) { alert(t('err_no_locations')); return; }
+    if (!state.home) { toast(t('err_no_home')); $('home-input').focus(); return; }
+    if (!state.places.length) { toast(t('err_no_locations')); $('add-location-input').focus(); return; }
 
-    var btn = $('btn-generate');
-    var origText = btn ? btn.textContent : '';
-
-    // Bộ đếm thời gian: hiển thị số giây đã trôi qua trên nút
-    var elapsed = 0;
-    var timer = setInterval(function () {
-      elapsed++;
-      if (btn) btn.textContent = t('status_elapsed').replace('{s}', elapsed);
-    }, 1000);
-
-    // Geocode các điểm chưa có tọa độ (phải xong trước khi tính khoảng cách từng chặng)
-    var needGeocode = [state.home].concat(state.locations)
-      .filter(function (loc) { return !loc.lat || !loc.lng; });
-
-    if (needGeocode.length) {
-      if (btn) btn.textContent = t('status_geocoding');
-      for (var i = 0; i < needGeocode.length; i++) {
-        var results = await nominatimFetch(needGeocode[i].name);
-        if (results.length) {
-          needGeocode[i].lat = parseFloat(results[0].lat);
-          needGeocode[i].lng = parseFloat(results[0].lon);
-        }
-      }
-    }
-
-    clearInterval(timer);
-    if (btn) btn.textContent = origText;
-
-    var itinerary = buildItinerary();
-    var vehicleMap = await showTransportPicker(itinerary);
+    const route = buildItinerary();
+    if (route.length < 2) { toast(t('err_no_locations')); return; }
+    const vehicles = await pickVehicles(route);
+    if (!vehicles) return;
 
     showScreen('preview-screen');
+    $('video-duration').textContent = '';
     setBusy(true);
     try {
-      var km = 0, stops = itinerary.map(function (l, i) { return Object.assign({}, l, { vehicle: vehicleMap[i] || 'plane' }); });
+      const stops = route.map((p, i) => ({ ...p, vehicle: vehicles[i] || 'plane' }));
       showProgress(0, t('status_routing'));
-      var next = 0, loadLeg = async function () { // tối đa 3 yêu cầu cùng lúc cho nhẹ máy chủ OSRM
-        while (next + 1 < stops.length) {
-          var a = stops[next], b = stops[++next], onRoad = ['car', 'moto', 'bicycle'].indexOf(a.vehicle) >= 0;
-          var road = onRoad ? await fetchRoad(a, b) : null;
-          if (road) a.road = road.coords;
-          a.km = road ? road.km : haversineDist(a.lat, a.lng, b.lat, b.lng);
-        }
-      };
-      await Promise.all([loadLeg(), loadLeg(), loadLeg()]);
-      stops.forEach(function (s) { km += s.km || 0; });
+      await addRoads(stops);
       await AnimationEngine.prepare({
         canvas: $('stage'),
-        stops: stops,
-        totalDistanceKm: km,
+        stops,
+        totalDistanceKm: stops.reduce((sum, s) => sum + (s.km || 0), 0),
         mode: state.mode,
         routeColor: $('route-color').value,
         openingText: $('opening-text').value,
@@ -437,62 +367,51 @@
         customEndText: $('custom-end-text').value,
         extras: $('show-extras').checked,
         year: $('year-input').value || 2026,
-        introMedia: state.introMediaFiles
-      }, function (p) { showProgress(p, t('status_loading_map')); });
+        introMedia: state.introFiles
+      }, p => showProgress(p, t('status_loading_map')));
       showProgress(null);
-      updateDuration();
+      showDuration();
       AnimationEngine.play();
-    } catch (e) {
-      console.error(e);
-      showProgress(0, '⚠ ' + (e.message || e));
-      return;
-    } finally {
       setBusy(false);
+    } catch (e) {
+      showError(e); // chưa dựng được thì để nút xám, bấm Quay lại sửa rồi thử tiếp
     }
   }
 
-  function setBusy(busy) {
-    $('btn-play').disabled = $('btn-export').disabled = busy;
+  // sec = 0: để tool tự tính theo số chặng
+  function setClipDuration(sec) {
+    sec = sec ? clampSeconds(sec) : 0;
+    let preset = false;
+    document.querySelectorAll('.speed-btn').forEach(b => {
+      const on = Number(b.dataset.sec) === sec;
+      b.setAttribute('aria-pressed', on);
+      preset = preset || on;
+    });
+    $('custom-sec').value = preset ? '' : sec;
+    AnimationEngine.setDuration(sec);
+    if ($('btn-play').disabled) return; // đang dựng dở, lát dựng xong tự áp dụng
+    showProgress(null);
+    showDuration();
+    AnimationEngine.play();
   }
 
-  // p = null: ẩn thanh tiến trình
-  function showProgress(p, text) {
-    $('export-progress').style.display = p === null ? 'none' : '';
-    if (p === null) return;
-    $('progress-fill').style.width = Math.round(p * 100) + '%';
-    $('progress-text').textContent = text + (p ? ' ' + Math.round(p * 100) + '%' : '');
-  }
-
-  function updateDuration() {
-    var d = AnimationEngine.debug();
-    if (!d.legs) return; // chọn độ dài trước khi dựng
-    $('video-duration').textContent = t('video_duration', { s: Math.round(d.total) })
-      + (d.legs.length < d.all.length ? ' · ' + t('video_highlights', { n: d.legs.length, all: d.all.length }) : '');
-  }
-
-  function backToForm() {
-    AnimationEngine.stop();
-    showScreen('app-screen');
-  }
-
-  function playAnimation() { AnimationEngine.play(); }
+  const clampSeconds = s => Math.max(8, Math.min(180, s));
 
   async function exportVideo() {
     setBusy(true);
     showProgress(0, t('export_processing'));
     try {
-      var blob = await VideoExport.export($('stage'), function (p, left) {
-        showProgress(p, t('export_eta', { s: left }));
-      });
-      var a = document.createElement('a');
+      const blob = await VideoExport.export($('stage'), (p, left) => showProgress(p, t('export_eta', { s: left })));
+      const a = el('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'di-dau-roi-' + ($('year-input').value || 2026) + (blob.type === 'video/webm' ? '.webm' : '.mp4');
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       showProgress(1, t('export_done'));
     } catch (e) {
-      console.error(e);
-      showProgress(0, '⚠ ' + (e.message || e));
+      showError(e);
     } finally {
       setBusy(false);
     }
@@ -501,87 +420,61 @@
   /* ========== Dữ liệu mẫu ========== */
 
   function loadSample() {
-    // Lộ trình rút gọn của video mẫu
-    state.home = { name: 'Hà Nội', lat: 21.0285, lng: 105.8542 };
-    state.locations = [
+    state.places = [
       { name: 'Las Vegas', lat: 36.17, lng: -115.14 },
       { name: 'TP. Hồ Chí Minh', lat: 10.8231, lng: 106.6297 },
+      { name: 'Hải Phòng', lat: 20.86, lng: 106.68 },
       { name: 'Thượng Hải', lat: 31.23, lng: 121.47 },
       { name: 'Melbourne', lat: -37.81, lng: 144.96 },
-      { name: 'TP. Hồ Chí Minh', lat: 10.8231, lng: 106.6297 },
+      { name: 'Đà Nẵng', lat: 16.0544, lng: 108.2022 },
+      { name: 'Hội An', lat: 15.88, lng: 108.338 },
       { name: 'Kuala Lumpur', lat: 3.139, lng: 101.687 },
-      { name: 'Thành Đô', lat: 30.57, lng: 104.07 },
-      { name: 'Cửu Trại Câu', lat: 33.26, lng: 103.92 },
       { name: 'Paris', lat: 48.857, lng: 2.352 },
       { name: 'Brussels', lat: 50.85, lng: 4.352 },
       { name: 'Amsterdam', lat: 52.37, lng: 4.895 },
       { name: 'Huế', lat: 16.46, lng: 107.59 }
     ];
-    $('home-input').value = state.home.name;
-    renderLocationList();
+    setHome({ name: 'Hà Nội', lat: 21.0285, lng: 105.8542 });
+    $('route-section').scrollIntoView({ behavior: 'smooth' });
   }
 
-  /* ========== Fix branding emoji bị mất khi đổi ngôn ngữ ========== */
+  /* ========== Nối dây ========== */
 
-  var origSetLang = window.setLang;
-  window.setLang = function (lang) {
-    origSetLang(lang);
-    var branding = $('branding');
-    if (branding) branding.textContent = '\uD83D\uDDFA\uFE0F ' + branding.textContent;
+  function setMode(mode) {
+    state.mode = mode;
+    $('btn-dixa').setAttribute('aria-pressed', mode === 'dixa');
+    $('btn-noithanh').setAttribute('aria-pressed', mode === 'noithanh');
+  }
+
+  setupSearch('home-input', 'home-suggestions', setHome);
+  setupSearch('add-location-input', 'add-suggestions', addPlace);
+  $('home-input').addEventListener('input', () => { state.home = null; }); // gõ lại thì phải chọn lại
+  $('home-input').addEventListener('change', async () => {                 // gõ xong không thèm chọn gợi ý thì lấy kết quả đầu
+    const q = $('home-input').value.trim();
+    if (state.home || !q) return;
+    const [first] = await searchPlace(q);
+    if (first && !state.home && $('home-input').value.trim() === q) setHome({ name: first.name, lat: first.lat, lng: first.lng });
+  });
+  $('add-location-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addTypedPlace(); } });
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { $('hero-clip').autoplay = false; $('hero-clip').pause(); }
+
+  // Đổi ngôn ngữ thì mấy chỗ do JS vẽ ra cũng phải vẽ lại
+  const setLang = window.setLang;
+  window.setLang = lang => { setLang(lang); renderPlaces(); showDuration(); };
+
+  window.onLocationsImported = places => {
+    state.places = state.places.concat(places);
+    renderPlaces();
   };
 
-  /* ========== Khởi tạo autocomplete ========== */
-
-  setupAutocomplete('home-input', 'home-suggestions', function (loc) {
-    state.home = loc;
+  Object.assign(window, {
+    toast, setMode, loadSample, startGeneration, exportVideo, setClipDuration,
+    addLocationFromInput: addTypedPlace,
+    handleMediaUpload: showIntroFiles,
+    playAnimation: () => AnimationEngine.play(),
+    backToForm: () => { AnimationEngine.stop(); showScreen('app-screen'); }
   });
 
-  setupAutocomplete('add-location-input', 'add-suggestions', function (loc) {
-    addLocationPending = loc;
-  });
-
-  // Enter để thêm địa điểm nhanh
-  var addInput = $('add-location-input');
-  if (addInput) {
-    addInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); addLocationFromInput(); }
-    });
-  }
-
-  // Đóng dropdown khi click bên ngoài
-  document.addEventListener('click', function (e) {
-    if (!e.target.closest('.autocomplete')) {
-      document.querySelectorAll('.suggestions-dropdown').forEach(function (d) {
-        d.innerHTML = '';
-      });
-    }
-  });
-
-  /* ========== Thời lượng clip ========== */
-
-  // sec = 0: để tool tự tính theo số chặng
-  function setClipDuration(sec) {
-    sec = sec ? Math.max(8, Math.min(180, sec)) : 0;
-    document.querySelectorAll('.speed-btn').forEach(function (b) { b.classList.toggle('active', Number(b.dataset.sec) === sec); });
-    var preset = document.querySelector('.speed-btn.active');
-    $('custom-sec').value = preset ? '' : sec;
-    AnimationEngine.setDuration(sec);
-    if ($('btn-play').disabled) return; // chưa dựng xong: áp dụng khi dựng
-    showProgress(null); // ẩn dòng "Xong!" của lần xuất trước vì độ dài đã đổi
-    updateDuration();
-    AnimationEngine.play();
-  }
-
-  /* ========== Export lên window ========== */
-
-  window.setMode = setMode;
-  window.backToForm = backToForm;
-  window.showScreen = showScreen;
-  window.addLocationFromInput = addLocationFromInput;
-  window.handleMediaUpload = handleMediaUpload;
-  window.startGeneration = startGeneration;
-  window.playAnimation = playAnimation;
-  window.exportVideo = exportVideo;
-  window.loadSample = loadSample;
-  window.setClipDuration = setClipDuration;
+  renderPlaces();
 })();

@@ -113,14 +113,14 @@
         try {
             const locations = parseGoogleMapsJson(await file.text());
             if (!locations.length) {
-                alert(en ? 'No places found in this file' : 'Không tìm thấy địa điểm nào trong file');
+                window.toast(en ? 'No places found in this file' : 'Không tìm thấy địa điểm nào trong file');
                 return;
             }
             window.onLocationsImported(locations);
-            alert(en ? `Imported ${locations.length} places` : `Đã nhập ${locations.length} địa điểm`);
+            window.toast(en ? `Imported ${locations.length} places` : `Đã nhập ${locations.length} địa điểm`);
         } catch (e) {
             console.error(e);
-            alert(en ? 'Could not import this file' : 'Không nhập được file này');
+            window.toast(en ? 'Could not import this file' : 'Không nhập được file này');
         } finally {
             input.value = ''; // để chọn lại đúng file đó vẫn chạy
         }

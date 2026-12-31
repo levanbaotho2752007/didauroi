@@ -24,7 +24,7 @@
     var failure = null;
     var enc = new VideoEncoder({ output: function (c, m) { muxer.addVideoChunk(c, m); }, error: function (e) { failure = e; } });
     enc.configure(config);
-    var n = Math.floor(AnimationEngine.getDuration() * FPS);
+    var n = Math.round(AnimationEngine.getDuration() * FPS);
     for (var i = 0; i < n; i++) {
       await AnimationEngine.renderFrame(i / FPS);
       if (failure) throw failure;
@@ -41,6 +41,7 @@
     muxer.finalize();
     return new Blob([muxer.target.buffer], { type: 'video/mp4' });
   }
+  // Mấy cái setTimeout bên trên không phải để câu giờ. Bỏ đi là iPhone nóng như bàn ủi rồi Safari tự tắt.
 
   async function record(canvas, onProgress) {
     var type = ['video/mp4', 'video/webm'].filter(function (t) { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); })[0];

@@ -220,6 +220,8 @@ input[type=file]::file-selector-button { min-height: 44px; margin-right: 10px; p
 .media-preview:not(:empty) { margin-top: 10px; }
 .media-preview > * { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border: 3px solid #fff; }
 
+.map-credit { margin-top: 14px; font-size: 13px; color: var(--ink-soft); }
+.map-credit a { color: inherit; }
 .btn-go { display: block; width: 100%; min-height: 60px; margin-top: 22px; }
 
 /* ---------- Bãi giữ xe ---------- */

@@ -235,11 +235,24 @@
   const nameless = new Set(); // mấy chỗ hỏi rồi mà bản đồ cũng bó tay
   let naming = false;
 
-  // Đặt tên từng nơi chưa có tên, mỗi giây một nơi (luật của Nominatim). Bỏ tick là dừng, tick lại là chạy tiếp.
+  // Đợt một: PlaceNames tra sỉ cả danh sách trong vài giây. Đợt hai: nơi nào còn sót thì hỏi lẻ Nominatim, mỗi giây một nơi.
+  // Bỏ tick là dừng, tick lại là chạy tiếp.
   async function autoName() {
     if (naming) return; // đang có đứa chạy rồi, vòng lặp dưới tự ngó cái ô tick
     naming = true;
     const waiting = () => state.places.filter(p => !p.name && !nameless.has(p) && !(p === opened && $('place-dialog').open));
+    const give = (place, name) => {
+      if (place.name) return; // trong lúc chờ mà người ta tự gõ tên rồi thì thôi, không giành
+      remember(place, name);
+      refreshStamp(place);
+    };
+    $('auto-name-note').textContent = t('auto_name_fast');
+    try {
+      await PlaceNames.find(waiting(), give, () => $('auto-name').checked);
+    } catch (e) {
+      console.warn('Tra sỉ không được, chuyển qua hỏi lẻ', e);
+    }
+
     while ($('auto-name').checked) {
       const left = waiting();
       if (!left.length) break;
@@ -249,10 +262,7 @@
       try {
         const name = await askName(place);
         if (!name) nameless.add(place);
-        else if (!place.name) { // trong lúc chờ mà người ta tự gõ tên rồi thì thôi, không giành
-          remember(place, name);
-          refreshStamp(place);
-        }
+        else give(place, name);
       } catch (e) {
         console.warn('Đang đặt tên thì đứt', e);
         toast(t('auto_name_fail'));
@@ -262,7 +272,7 @@
     naming = false;
     showAutoNote(waiting().length);
   }
-  // 256 nơi mất hơn bốn phút. Đi pha ly cà phê đi, nó làm chứ có phải bạn làm đâu.
+  // Hồi trước 256 nơi mất năm phút, pha xong ly cà phê vẫn chưa xong. Giờ chưa kịp mở nắp phích nước.
 
   function showAutoNote(left) {
     $('auto-name-row').hidden = !state.places.some(p => !p.name) && !naming;

@@ -428,9 +428,9 @@
             // Camera đã easeTo center tại pos → vehicle luôn ở giữa viewport
             vehicle.style.left = '50%';
             vehicle.style.top = '50%';
-            // Xoay theo hướng di chuyển
-            var angle = getRouteAngle(coords, cumDists, routeProgress);
-            vehicle.style.rotate = angle + 'deg';
+            // Camera bearing đã xoay map theo hướng di chuyển
+            // → icon chỉ cần trỏ lên (screen-north = hướng travel)
+            vehicle.style.rotate = '0deg';
             vehicle.style.display = 'block';
             vehicle.style.opacity = '1';
             vehicle.style.visibility = 'visible';
@@ -495,21 +495,29 @@
           var currentTime = start + p * (end - start);
           // Zoom gần hơn: dixa=11, bình thường=13
           var cameraZoom = cfg.mode === 'dixa' ? 11 : 13;
+          // Tính segment index hiện tại từ routeProgress (interpolateRoute ko trả về index)
+          var segIdx = 0;
+          var totalRouteLen = cumDists[cumDists.length - 1] || 1;
+          var targetDist = routeProgress * totalRouteLen;
+          for (var si = 1; si < cumDists.length; si++) {
+            if (cumDists[si] >= targetDist) { segIdx = si; break; }
+          }
+          if (segIdx === 0) segIdx = cumDists.length - 1;
+          // Tính bearing chính xác từ segment trước → segment hiện tại
+          var bearing = 0;
+          if (segIdx > 0) {
+            var prevPt = coords[segIdx - 1];
+            var dLng = (pos[0] - prevPt[0]) * Math.PI / 180;
+            var lat1r = prevPt[1] * Math.PI / 180;
+            var lat2r = pos[1] * Math.PI / 180;
+            var yB = Math.sin(dLng) * Math.cos(lat2r);
+            var xB = Math.cos(lat1r) * Math.sin(lat2r) - Math.sin(lat1r) * Math.cos(lat2r) * Math.cos(dLng);
+            bearing = Math.atan2(yB, xB) * 180 / Math.PI;
+          }
           // Throttle 0.08s + duration 250ms → camera bám rất sát và mượt
           if (ME && ME.getMap && currentTime - lastCameraTime > 0.08) {
             var m = ME.getMap();
             if (m) {
-              // Tính bearing (hướng di chuyển) từ điểm trước → điểm hiện tại
-              var bearing = 0;
-              if (idx > 0) {
-                var prevPt = coords[idx - 1];
-                var dLng = (pos[0] - prevPt[0]) * Math.PI / 180;
-                var lat1r = prevPt[1] * Math.PI / 180;
-                var lat2r = pos[1] * Math.PI / 180;
-                var y = Math.sin(dLng) * Math.cos(lat2r);
-                var x = Math.cos(lat1r) * Math.sin(lat2r) - Math.sin(lat1r) * Math.cos(lat2r) * Math.cos(dLng);
-                bearing = Math.atan2(y, x) * 180 / Math.PI;
-              }
               m.easeTo({
                 center: [pos[0], pos[1]],
                 zoom: cameraZoom,

@@ -1,10 +1,10 @@
 // nammoadidaphat dung bug nua
 /**
- * Ending — cái kết của video.
+ * Ending, cái kết. Phim dở mà kết hay thì người ta vẫn thả tim.
  * "Đi xa": các đường bay tụ thành quả cầu ánh sáng, máy bay kéo dải cực quang quấn quanh Trái Đất,
  *          đếm số vòng, đàn máy bay giấy bung ra rồi đóng con dấu hộ chiếu.
  * "Nội thành": lùi ra thấy mọi nơi đã đi, đếm km và số chuyến.
- * Mọi hàm chỉ phụ thuộc vào thời gian t (giây, tính từ lúc bắt đầu cái kết).
+ * Hàm nào cũng chỉ nghe lời t (giây, tính từ đầu cái kết). Cấm cãi, cấm tự ý random.
  */
 ;(function () {
   'use strict';
@@ -12,10 +12,10 @@
   var G = window.Globe, W = G.W, H = G.H, TAU = Math.PI * 2, DEG = Math.PI / 180;
   var FONT = '"Be Vietnam Pro", system-ui, sans-serif';
   var GOLD = '#fcc733';
-  var AURORA = ['#7c5cff', '#22e0c8', '#ffd45c'];   // dải cực quang: tím → ngọc → vàng
-  var STAMP_AT = 0.55;                               // con dấu đóng xuống sau khi quấn xong (giây)
+  var AURORA = ['#7c5cff', '#22e0c8', '#ffd45c'];   // cực quang tím, ngọc, vàng. Khỏi bay Iceland, đỡ được mấy chục triệu
+  var STAMP_AT = 0.55;                               // quấn xong nhiêu đây giây thì cộp
   var CX = W / 2, CY = H * 0.45, R_PX = W * 0.375;   // vị trí & bán kính địa cầu trên khung
-  var FAR = G.FOCAL / R_PX * Math.sqrt(1 + Math.pow(R_PX / G.FOCAL, 2)) - 1; // khoảng cách camera cho đúng bán kính đó
+  var FAR = G.FOCAL / R_PX * Math.sqrt(1 + Math.pow(R_PX / G.FOCAL, 2)) - 1; // lùi camera tới khi Trái Đất vừa khung, mập quá cũng phải ráng
   var RING = 1.13;                                   // bán kính vòng quấn
   var WRAP = 1.9;                                    // lúc bắt đầu quấn
 
@@ -23,13 +23,13 @@
   function ramp(t, a, b) { return clamp((t - a) / (b - a), 0, 1); }
   function ease(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
   function easeOut(x) { return 1 - Math.pow(1 - clamp(x, 0, 1), 3); }
-  function pop(t) { return t < 0 ? 0 : 1 + 0.2 * Math.exp(-t * 11) * Math.cos(t * 16); } // nảy nhẹ khi xuất hiện
+  function pop(t) { return t < 0 ? 0 : 1 + 0.2 * Math.exp(-t * 11) * Math.cos(t * 16); } // ra mắt phải nảy một cái cho có thần thái
   function seeded(seed) { return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
   function num(n, digits) {
     return n.toLocaleString(window.currentLang === 'en' ? 'en-US' : 'vi-VN', { minimumFractionDigits: digits || 0, maximumFractionDigits: digits || 0 });
   }
 
-  /* ========== Kịch bản thời gian ========== */
+  /* ========== Kịch bản: mấy giây khóc, mấy giây cười ========== */
 
   // info: { local, km, laps, trips, codes, flags, badge, footer, home, legs, places, fit }
   function plan(info) {
@@ -62,7 +62,7 @@
   function ringPoint(a, total) {
     var cam = G.camera(), m = cam.matrixWorld.elements;
     var tilt = 24 * DEG, x = Math.sin(a), z = Math.cos(a);
-    // Quấn nhiều vòng thì mỗi vòng xê dịch một chút để không trùng nhau
+    // Quấn nhiều vòng thì mỗi vòng nhích qua chút, không là chồng cục như dây tai nghe
     var lift = -0.07 + 0.09 * x + (total > TAU * 1.05 ? (a / TAU - total / TAU / 2) * 0.05 : 0);
     var y = -Math.sin(tilt) * z + lift, depth = Math.cos(tilt) * z;
     return new THREE.Vector3(
@@ -79,7 +79,7 @@
   }
 
   var trail = [];
-  // Dải cực quang để lại phía sau, đưa vào cảnh 3D để tự khuất sau địa cầu
+  // Dải cực quang kéo theo đuôi, thả vô cảnh 3D cho nó tự núp sau Trái Đất
   function updateTrail(t, info) {
     trail.forEach(G.removeLine); trail = [];
     if (t < WRAP || info.local) return;
@@ -87,7 +87,7 @@
     if (s.length < 0.01) return;
     var n = Math.max(8, Math.round(s.length / TAU * 110)), pts = [];
     for (var i = 0; i <= n; i++) pts.push(ringPoint(s.ball - s.length * (1 - i / n), s.total));
-    // Ba lớp chồng nhau: quầng rộng, quầng hẹp, lõi sáng
+    // Ba lớp như bánh da lợn: quầng rộng, quầng hẹp, lõi sáng
     [[60, 0.5, AURORA], [28, 0.7, AURORA], [9, 1, AURORA], [3, 0.95, '#ffffff']].forEach(function (w) {
       var l = G.makeLine(pts, w[2], w[0]);
       l.material.uniforms.opacity.value = w[1];
@@ -96,7 +96,7 @@
     });
   }
 
-  /* ========== Quả cầu ánh sáng ========== */
+  /* ========== Quả cầu ánh sáng (không phải Kamehameha) ========== */
 
   function drawBall(ctx, x, y, r, spin) {
     if (r < 1) return;
@@ -107,7 +107,7 @@
     var core = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r);
     core.addColorStop(0, '#ffffff'); core.addColorStop(0.45, '#c9fff4'); core.addColorStop(1, '#5a7dff');
     ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
-    // Các quỹ đạo sợi sáng quay quanh lõi
+    // Mấy sợi sáng chạy vòng vòng quanh lõi, bận rộn mà không rõ bận gì
     for (var i = 0; i < 6; i++) {
       ctx.save(); ctx.rotate(spin * (i % 2 ? 0.7 : -0.5) + i * 1.05); ctx.scale(1, 0.22 + 0.12 * i);
       ctx.beginPath(); ctx.arc(0, 0, r * (1.02 + 0.05 * i), 0, TAU);
@@ -116,7 +116,7 @@
     ctx.restore();
   }
 
-  // Các đường đã đi bung lên, vòng qua rồi chui vào quả cầu ánh sáng
+  // Mấy đường đã đi bung lên, lượn một vòng làm dáng rồi chui tọt vô quả cầu
   function drawStrands(ctx, t, info, ball) {
     var n = clamp(info.legs.length * 2, 8, 16);
     ctx.save(); ctx.lineCap = 'round'; ctx.shadowBlur = 12;
@@ -140,7 +140,7 @@
     ctx.restore();
   }
 
-  /* ========== Pháo hoa ========== */
+  /* ========== Pháo hoa (loại này công an không bắt) ========== */
 
   function ringStroke(ctx, x, y, r, color, alpha, width) {
     if (alpha <= 0 || r <= 0) return;
@@ -155,7 +155,7 @@
     ringStroke(ctx, x, y, r * (0.95 + 0.95 * easeOut((t - 0.06) / 0.75)), AURORA[0], t > 0.06 ? 1 - ramp(t, 0.2, 0.8) : 0, 4);
   }
 
-  // Đàn máy bay giấy bung ra từ mép địa cầu rồi lượn xuống
+  // Đàn máy bay giấy bung ra rồi lượn xuống, công sức gấp cả tuổi thơ
   function drawPaperPlanes(ctx, t, x, y, r) {
     if (t < 0 || t > 2.4) return;
     var rnd = seeded(42), colors = ['#ffffff', '#ffe9a8', '#a9f5ea', '#cbbdff', '#ffc4e6'];
@@ -197,7 +197,7 @@
     ctx.restore();
   }
 
-  // Con dấu hộ chiếu: rơi từ to về đúng cỡ, chạm giấy thì nảy nhẹ. Vẽ ra canvas riêng để đục vết mực loang
+  // Con dấu rớt từ trên trời xuống, chạm giấy còn nảy. Vẽ ra canvas riêng để tha hồ đục lỗ
   var stampCache = { key: '', img: null };
   function stampImage(main, sub) {
     var key = main + '|' + sub;
@@ -214,7 +214,7 @@
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = '800 40px ' + FONT; c.fillText(main, 0, -12, w - 56);
     c.font = '700 19px ' + FONT; c.fillText(sub, 0, 28, w - 56);
-    var rnd = seeded(77); // vết mực không đều
+    var rnd = seeded(77); // mực lem lem, dấu thiệt nó vậy
     c.globalCompositeOperation = 'destination-out';
     for (var i = 0; i < 230; i++) {
       c.globalAlpha = 0.25 + rnd() * 0.5; c.beginPath();
@@ -233,7 +233,7 @@
     ctx.drawImage(img, -img.width / 2, -img.height / 2); ctx.restore();
   }
 
-  // Độ lệch khung hình (px) ngay sau khi con dấu chạm xuống
+  // Cộp xong màn hình rung nhiêu đây pixel, tay cán bộ hơi nặng
   function shake(t, info) {
     var q = t - plan(info).burst - STAMP_AT;
     return q < 0 || q > 0.3 || !info.badge ? 0 : 9 * Math.exp(-q * 13) * Math.cos(q * 70);
@@ -252,7 +252,7 @@
 
   function drawGlobe(ctx, t, info) {
     var T = window.t, p = plan(info), s = wrapState(t, info), after = t - p.burst;
-    var full = 0.075 * W * clamp(0.75 + info.laps * 0.2, 0.8, 1.15); // đi càng xa quả cầu càng to
+    var full = 0.075 * W * clamp(0.75 + info.laps * 0.2, 0.8, 1.15); // đi càng nhiều cầu càng bự, ở nhà thì được viên bi
     var grow = easeOut(ramp(t, 0.92, 1.65));
     if (t > 0.65 && t < p.burst) {
       var q = G.project(ringPoint(s.ball, s.total)), behind = Math.cos(s.ball) < 0;
@@ -281,7 +281,7 @@
 
   function drawLocal(ctx, t, info) {
     var T = window.t, p = plan(info), after = t - p.burst, a = ramp(t, 0.5, 1), k = ease(ramp(t, 0.6, p.burst - 0.05));
-    [0, 1].forEach(function (i) { // tối dần ở trên và dưới cho dễ đọc chữ
+    [0, 1].forEach(function (i) { // tối dần trên dưới cho dễ đọc chữ, chứ không phải cúp điện
       var grad = ctx.createLinearGradient(0, i ? H : 0, 0, i ? H * 0.52 : H * 0.34);
       grad.addColorStop(0, 'rgba(6,14,30,' + 0.94 * a + ')'); grad.addColorStop(0.5, 'rgba(6,14,30,' + 0.7 * a + ')'); grad.addColorStop(1, 'rgba(6,14,30,0)');
       ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);

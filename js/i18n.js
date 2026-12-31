@@ -1,5 +1,5 @@
 // nammoadidaphat dung bug nua
-// Đa ngôn ngữ Việt / Anh. Dùng: setLang('en'), t('total_distance', { km: 120 }), currentLang
+// Phiên dịch viên Việt / Anh, làm không công. Dùng: setLang('en'), t('total_distance', { km: 120 }), currentLang
 (function () {
     const STRINGS = {
         vi: {
@@ -164,7 +164,7 @@
 
     let lang = 'vi';
 
-    // Thiếu key thì trả về chính key để dễ phát hiện
+    // Thiếu key thì in luôn key ra màn hình, quê một cục cho nhớ mà sửa
     function t(key, params = {}) {
         const text = STRINGS[lang][key] ?? key;
         return text.replace(/\{(\w+)\}/g, (match, name) => params[name] ?? match);
@@ -173,7 +173,7 @@
     function setLang(next) {
         if (!STRINGS[next]) return;
         lang = next;
-        // localStorage có thể bị chặn, khi đó chỉ là không nhớ được lựa chọn
+        // localStorage bị chặn thì thôi, lần sau chọn lại, có mất miếng thịt nào đâu
         try { localStorage.setItem('lang', lang); } catch (e) {}
 
         document.documentElement.lang = lang;
@@ -191,7 +191,7 @@
     window.setLang = setLang;
     Object.defineProperty(window, 'currentLang', { get: () => lang });
 
-    // Script nằm cuối <body> nên DOM đã sẵn sàng
+    // Script nằm chót <body> nên DOM tới đủ rồi, khỏi điểm danh
     let saved;
     try { saved = localStorage.getItem('lang'); } catch (e) {}
     setLang(STRINGS[saved] ? saved : 'vi');

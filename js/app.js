@@ -1,7 +1,7 @@
 // nammoadidaphat dung bug nua
 /**
- * App: mọi thứ người dùng bấm được trên trang đều đi qua đây.
- * Phần vẽ video nằm ở engine.js, file này chỉ lo hỏi han và chạy việc vặt.
+ * App: lễ tân của cả cái trang. Ai bấm gì cũng phải qua cửa này.
+ * Vẽ vời là việc của engine.js, thằng này chỉ hỏi "đi đâu, đi bằng gì" rồi chạy việc vặt.
  */
 ;(function () {
   'use strict';
@@ -23,11 +23,11 @@
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text; // luôn textContent: tên địa điểm đến từ file của người lạ
+    if (text !== undefined) node.textContent = text; // luôn textContent: tên lấy từ file người lạ, mẹ dặn không ăn kẹo người lạ
     return node;
   }
 
-  /* ========== Thông báo ========== */
+  /* ========== Loa phường ========== */
 
   let toastTimer;
   function toast(message) {
@@ -38,9 +38,9 @@
     toastTimer = setTimeout(() => box.classList.remove('show'), 3500);
   }
 
-  /* ========== Tìm địa điểm (Nominatim) ========== */
+  /* ========== Hỏi đường (Nominatim) ========== */
 
-  // Nominatim miễn phí nhưng khó tính: mỗi giây chỉ hỏi một câu
+  // Nominatim xài chùa nên phải biết điều: mỗi giây hỏi một câu, hỏi dồn là bác dỗi
   let lastAsk = 0;
   async function askNominatim(path) {
     const wait = Math.max(0, lastAsk + 1000 - Date.now());
@@ -75,12 +75,12 @@
       if (q.length < 2) return close();
       timer = setTimeout(async () => {
         const found = await searchPlace(q);
-        if (mine !== round) return; // người ta gõ tiếp rồi, kết quả cũ bỏ
+        if (mine !== round) return; // người ta gõ câu khác rồi, trả lời câu cũ nữa là vô duyên
         close();
         found.forEach(p => {
           const item = el('div', 'suggestion-item', p.full);
           item.addEventListener('mousedown', e => {
-            e.preventDefault(); // giữ con trỏ trong ô nhập, không thì danh sách biến mất trước khi kịp bấm
+            e.preventDefault(); // giữ con trỏ lại, không thì danh sách bốc hơi nhanh như lương trước khi kịp bấm
             round++;
             close();
             onPick({ name: p.name, lat: p.lat, lng: p.lng });
@@ -94,7 +94,7 @@
 
   /* ========== Những con dấu ========== */
 
-  // Khoảng cách đường chim bay, công thức haversine
+  // Đường chim bay, công thức haversine. Chim nào bay thẳng vậy thì không biết
   function kmBetween(a, b) {
     const rad = Math.PI / 180;
     const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
@@ -136,13 +136,13 @@
   }
 
   function makeDraggable(row, grip, index) {
-    // Máy tính: kéo thả kiểu HTML5
+    // Máy tính: HTML5 bưng bê giùm, khỏe re
     row.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', index); row.classList.add('dragging'); });
     row.addEventListener('dragend', () => row.classList.remove('dragging'));
     row.addEventListener('dragover', e => e.preventDefault());
     row.addEventListener('drop', e => { e.preventDefault(); movePlace(Number(e.dataTransfer.getData('text/plain')), index); });
 
-    // Điện thoại: tự theo dõi ngón tay
+    // Điện thoại: tự rình theo ngón tay từng bước như người yêu hay ghen
     let over = null;
     grip.addEventListener('touchstart', e => { e.preventDefault(); over = null; row.classList.add('dragging'); }, { passive: false });
     grip.addEventListener('touchmove', e => {
@@ -157,10 +157,10 @@
 
   /* ---------- Chạm vào con dấu: xem trên bản đồ, đặt lại tên ---------- */
 
-  // Tên tự đặt được nhớ theo tọa độ, lần sau nhập lại file Google Maps khỏi gõ lại từ đầu
+  // Nhớ tên theo tọa độ, mai mốt nhập lại file khỏi gõ lại 256 cái tên rồi chửi tui
   const spotKey = p => p.lat.toFixed(3) + ',' + p.lng.toFixed(3);
   let myNames = {};
-  try { myNames = JSON.parse(localStorage.getItem('place-names')) || {}; } catch (e) { /* trình duyệt cấm thì thôi, chỉ là không nhớ */ }
+  try { myNames = JSON.parse(localStorage.getItem('place-names')) || {}; } catch (e) { /* trình duyệt cấm thì chịu, não cá vàng một bữa */ }
 
   function rename(place, name) {
     place.name = name;
@@ -169,13 +169,13 @@
     renderPlaces();
   }
 
-  let opened = null; // nơi đang mở trong hộp thoại
+  let opened = null; // nơi đang bị soi trên bản đồ
 
   function openPlace(place) {
     opened = place;
-    const { lat, lng } = place, pad = 0.004; // rộng cỡ vài con phố
+    const { lat, lng } = place, pad = 0.004; // rộng cỡ vài con phố, đủ thấy quán trà sữa đầu hẻm
     const box = [lng - pad, lat - pad, lng + pad, lat + pad].join(',');
-    // replace: đổi src thẳng thì mỗi lần mở lại đẻ thêm một nấc trong nút Back
+    // phải replace, chứ đổi src thẳng thì bấm Back mỏi tay chưa ra khỏi trang, y như đa cấp
     $('place-map').contentWindow.location.replace(`https://www.openstreetmap.org/export/embed.html?bbox=${box}&layer=mapnik&marker=${lat},${lng}`);
     $('place-gmap').href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
     $('place-name').value = place.name;
@@ -185,11 +185,11 @@
     ].filter(Boolean).join(', ');
     $('place-suggest').hidden = true;
     $('place-dialog').showModal();
-    $('place-dialog').focus(); // đừng nhảy vào ô nhập, bàn phím bật lên che mất bản đồ
+    $('place-dialog').focus(); // đừng nhảy vô ô nhập, bàn phím nó trồi lên đè bẹp cái bản đồ
     suggestName(place);
   }
 
-  // Hỏi OpenStreetMap xem chỗ này tên gì, có thì gợi ý chứ không tự điền
+  // Hỏi OpenStreetMap chỗ này tên gì. Chỉ dám gợi ý thôi, tự điền là bị la
   async function suggestName(place) {
     try {
       const r = await askNominatim(`reverse?format=json&zoom=18&accept-language=${window.currentLang}&lat=${place.lat}&lon=${place.lng}`);
@@ -205,7 +205,7 @@
   }
   // Nó gợi ý "Hẻm 97" thì đừng giận. Nó đâu biết đó là nhà người yêu cũ.
 
-  // Ô trống nét đứt, bấm vào là nhảy lên chỗ nhập
+  // Ô trống nét đứt: đất nền còn trống, bấm vô để xí chỗ
   function emptySlot() {
     const slot = el('li', 'next-stamp');
     const b = el('button', '', t('next_stamp'));
@@ -241,7 +241,7 @@
   function addPlace(place) {
     state.places.push(place);
     $('add-location-input').value = '';
-    page = Infinity; // lật tới trang cuối, chỗ con dấu mới
+    page = Infinity; // lật cái rẹt tới trang cuối, chỗ con dấu còn ướt mực
     renderPlaces();
     const fresh = [...document.querySelectorAll('.location-item')].pop();
     fresh.classList.add('fresh');
@@ -272,12 +272,12 @@
     }));
   }
 
-  /* ========== Lộ trình ========== */
+  /* ========== Lộ trình (đi đâu về đâu khai hết) ========== */
 
   const defaultVehicle = km => km > 500 ? 'plane' : km > 100 ? 'car' : 'moto';
 
-  // Xuất phát từ nhà, đi hết các nơi, và (nếu bật) về nhà giữa các chuyến.
-  // Nơi kế tiếp gần chỗ đang đứng hơn là gần nhà thì coi như cùng một chuyến, đi thẳng luôn.
+  // Ra khỏi nhà, la cà đủ chỗ, và (nếu bật) về nhà giữa các chuyến cho mẹ yên tâm.
+  // Chỗ kế tiếp gần đây hơn gần nhà thì đi luôn một thể, về nhà rồi đi lại tốn xăng.
   function buildItinerary() {
     const home = state.home, goBack = $('return-home').checked;
     const route = [home];
@@ -294,7 +294,7 @@
   }
   // Máy tự đoán được khi nào bạn về nhà. Mẹ bạn thì không cần đoán, mẹ gọi.
 
-  // Đường đi thật từ OSRM. Lỗi mạng hay phải lội biển thì trả null, engine tự vẽ đường cong.
+  // Đường thật từ OSRM. Rớt mạng hay phải lội biển thì trả null, engine tự bẻ cong cho có lệ.
   async function fetchRoad(a, b) {
     const url = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?geometries=geojson&overview=full`;
     try {
@@ -321,7 +321,7 @@
     await Promise.all([worker(), worker(), worker()]); // ba người cùng hỏi đường là đủ, đông quá máy chủ người ta cáu
   }
 
-  /* ========== Bảng chọn phương tiện ========== */
+  /* ========== Bãi giữ xe ========== */
 
   function vehicleButton(type, onPick) {
     const b = el('button', 'vehicle');
@@ -337,7 +337,7 @@
     return b;
   }
 
-  // Trả về danh sách phương tiện, hoặc null nếu người dùng bấm quay lại
+  // Trả về danh sách xe, hoặc null nếu người ta quay xe thiệt
   function pickVehicles(route) {
     const legs = route.slice(1).map((to, i) => {
       const km = kmBetween(route[i], to);
@@ -390,7 +390,7 @@
     });
   }
 
-  /* ========== Dựng, xem, xuất ========== */
+  /* ========== Dựng, xem, xuất, rồi đi khoe ========== */
 
   function showScreen(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
@@ -403,7 +403,7 @@
     $('btn-play').disabled = $('btn-export').disabled = busy;
   }
 
-  // ratio = null thì giấu thanh tiến trình đi
+  // ratio = null thì giấu thanh tiến trình đi, coi như chưa có cuộc chờ đợi nào
   function showProgress(ratio, text) {
     $('export-progress').hidden = ratio === null;
     if (ratio === null) return;
@@ -418,12 +418,12 @@
 
   function showDuration() {
     const { total, legs } = AnimationEngine.debug();
-    if (!legs) return; // chọn độ dài trước khi dựng
+    if (!legs) return; // chưa dựng mà đã chọn độ dài, lo xa ghê
     $('info-legs').textContent = legs.length;
     $('info-sec').textContent = t('seconds', { s: Math.round(total) });
   }
 
-  // Mỗi loại xe có trong lộ trình một hàng: hình xe, nút bớt, hệ số, nút thêm
+  // Mỗi loại xe một hàng: hình xe, nút bớt, hệ số, nút thêm. Xe nào không đi thì khỏi điểm danh
   function renderPaces() {
     const { legs } = AnimationEngine.debug();
     if (!legs) return;
@@ -495,11 +495,11 @@
       AnimationEngine.play();
       setBusy(false);
     } catch (e) {
-      showError(e); // chưa dựng được thì để nút xám, bấm Quay lại sửa rồi thử tiếp
+      showError(e); // tạch rồi thì để nút xám, bấm Quay lại làm ván mới
     }
   }
 
-  // sec = 0: để tool tự tính theo số chặng
+  // sec = 0: kệ tool tự liệu cơm gắp mắm
   function setClipDuration(sec) {
     sec = sec ? clampSeconds(sec) : 0;
     let preset = false;
@@ -510,7 +510,7 @@
     });
     $('custom-sec').value = preset ? '' : sec;
     AnimationEngine.setDuration(sec);
-    if ($('btn-play').disabled) return; // đang dựng dở, lát dựng xong tự áp dụng
+    if ($('btn-play').disabled) return; // đang nấu, đừng mở nắp. Lát chín nó tự ăn theo số mới
     showProgress(null);
     showDuration();
     AnimationEngine.play();
@@ -538,7 +538,7 @@
     }
   }
 
-  /* ========== Dữ liệu mẫu ========== */
+  /* ========== Lộ trình mẫu (ước gì được đi thiệt) ========== */
 
   function loadSample() {
     state.places = [
@@ -559,7 +559,7 @@
     $('route-section').scrollIntoView({ behavior: 'smooth' });
   }
 
-  /* ========== Nối dây ========== */
+  /* ========== Đấu dây điện, coi chừng giật ========== */
 
   function setMode(mode) {
     state.mode = mode;
@@ -569,8 +569,8 @@
 
   setupSearch('home-input', 'home-suggestions', setHome);
   setupSearch('add-location-input', 'add-suggestions', addPlace);
-  $('home-input').addEventListener('input', () => { state.home = null; }); // gõ lại thì phải chọn lại
-  $('home-input').addEventListener('change', async () => {                 // gõ xong không thèm chọn gợi ý thì lấy kết quả đầu
+  $('home-input').addEventListener('input', () => { state.home = null; }); // gõ lại là coi như dọn nhà, chọn lại từ đầu
+  $('home-input').addEventListener('change', async () => {                 // gõ xong không thèm chọn thì tui chọn đại cái đầu
     const q = $('home-input').value.trim();
     if (state.home || !q) return;
     const [first] = await searchPlace(q);
@@ -578,16 +578,16 @@
   });
   $('add-location-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addTypedPlace(); } });
 
-  // Lưu ngay lúc bấm, đừng đợi sự kiện close: nó tới trễ, người ta đã mở nơi khác mất rồi
+  // Lưu liền lúc bấm, đừng đợi sự kiện close: nó giờ dây thun, tới nơi thì người ta mở chỗ khác rồi
   $('place-dialog').querySelector('form').addEventListener('submit', () => {
     const name = $('place-name').value.trim();
     if (name !== opened.name) rename(opened, name);
   });
-  $('place-dialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // bấm ra ngoài là đóng
+  $('place-dialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // bấm ra ngoài là tự hiểu mà đóng
 
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { $('hero-clip').autoplay = false; $('hero-clip').pause(); }
 
-  // Đổi ngôn ngữ thì mấy chỗ do JS vẽ ra cũng phải vẽ lại
+  // Đổi tiếng thì mấy chỗ JS vẽ cũng phải vẽ lại, không là nửa Tây nửa ta
   const setLang = window.setLang;
   window.setLang = lang => { setLang(lang); renderPlaces(); showDuration(); renderPaces(); };
 

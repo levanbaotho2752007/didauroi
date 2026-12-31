@@ -1,7 +1,7 @@
 // nammoadidaphat dung bug nua
 /**
- * VideoExport — xuất MP4 720×1280 bằng WebCodecs (iOS 16.4+, Chrome, Edge).
- * Trình duyệt không có WebCodecs thì quay trực tiếp canvas bằng MediaRecorder.
+ * VideoExport: lò nướng MP4 720×1280 chạy bằng WebCodecs (iOS 16.4+, Chrome, Edge).
+ * Trình duyệt đời Tống không có WebCodecs thì chĩa MediaRecorder vô quay lén canvas.
  */
 ;(function () {
   'use strict';
@@ -12,7 +12,7 @@
     if (!window.VideoEncoder || !window.Mp4Muxer) return null;
     for (var codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42001f']) {
       var c = { codec: codec, width: 720, height: 1280, bitrate: BITRATE, framerate: FPS };
-      try { if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch (e) { /* thử codec kế tiếp */ }
+      try { if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch (e) { /* chê thì thôi, hỏi codec khác */ }
     }
     return null;
   }
@@ -33,7 +33,7 @@
       enc.encode(f, { keyFrame: i % 60 === 0 });
       f.close();
       onProgress((i + 1) / n);
-      // Chờ bộ mã hóa để không tràn bộ nhớ, đồng thời nhường luồng cho giao diện
+      // Đợi bộ mã hóa nuốt đã, đút nhanh quá là nghẹn RAM. Sẵn cho giao diện thở ké
       while (enc.encodeQueueSize > 6) await new Promise(function (r) { setTimeout(r, 4); });
       if (i % 3 === 0) await new Promise(function (r) { setTimeout(r, 0); });
     }
@@ -63,7 +63,7 @@
   }
 
   window.VideoExport = {
-    // onProgress(tỉ lệ 0–1, số giây còn lại ước tính)
+    // onProgress(tỉ lệ 0–1, số giây còn lại, đoán đại mà trúng phết)
     export: async function (canvas, onProgress) {
       AnimationEngine.stop();
       var start = performance.now();

@@ -1,7 +1,7 @@
 // nammoadidaphat dung bug nua
 /**
- * VehicleModels — mô hình 3D tự dựng: máy bay, ô tô, xe máy, xe đạp, tàu hỏa, thuyền.
- * Quy ước: mũi xe hướng -Z, trời là +Y, chiều dài khoảng 1 đơn vị.
+ * VehicleModels: gara tự ráp máy bay, ô tô, xe máy, xe đạp, tàu hỏa, thuyền. Chưa đăng kiểm.
+ * Quy ước: mũi xe hướng -Z, trời là +Y, dài cỡ 1 đơn vị. Ráp ngược là xe chạy lùi cả clip.
  */
 ;(function () {
   'use strict';
@@ -16,19 +16,19 @@
     return m;
   }
   function box(w, h, l, color, x, y, z) { return mesh(new THREE.BoxGeometry(w, h, l), color, x, y, z); }
-  // Khối tròn xoay dọc trục Z; profile: [[z, bán kính], ...]
+  // Khối tròn xoay dọc trục Z, như nặn đồ gốm Bát Tràng; profile: [[z, bán kính], ...]
   function lathe(profile, color, x, y, z) {
     var g = new THREE.LatheGeometry(profile.map(function (p) { return new THREE.Vector2(p[1], p[0]); }), 28);
     return mesh(g.rotateX(Math.PI / 2), color, x, y, z);
   }
-  // Tấm phẳng có độ dày, vẽ theo mặt bằng XZ (nhìn từ trên xuống)
+  // Tấm phẳng có độ dày, vẽ theo mặt XZ (nhìn từ trên xuống), cắt như cắt bánh chưng
   function plate(points, thick, color, y) {
     var s = new THREE.Shape(points.map(function (p) { return new THREE.Vector2(p[0], p[1]); }));
     var g = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false });
     return mesh(g.rotateX(Math.PI / 2), color, 0, y, 0);
   }
   function mirror(pts) { return pts.map(function (p) { return [-p[0], p[1]]; }); }
-  // Thân xe bo góc
+  // Thân xe bo góc cho đỡ cấn
   function rounded(w, h, l, r, color, y, z) {
     var s = new THREE.Shape(), x = w / 2, b = l / 2;
     s.moveTo(-x + r, -b); s.lineTo(x - r, -b); s.quadraticCurveTo(x, -b, x, -b + r);
@@ -60,16 +60,16 @@
       var fin = new THREE.Shape([[0.32, 0.03], [0.44, 0.17], [0.49, 0.17], [0.47, 0.02]].map(function (p) { return new THREE.Vector2(p[0], p[1]); }));
       g.add(mesh(new THREE.ExtrudeGeometry(fin, { depth: 0.012, bevelEnabled: false }).rotateY(-Math.PI / 2), BLUE, 0.006, 0, 0));
       [-1, 1].forEach(function (s) {
-        // Động cơ: vỏ xám, miệng hút tối
+        // Động cơ: vỏ xám, miệng đen thui, chưa đi nha sĩ
         g.add(lathe([[-0.07, 0.026], [-0.06, 0.031], [0.02, 0.03], [0.06, 0.018]], GREY, s * 0.165, -0.045, -0.05));
         g.add(lathe([[-0.071, 0], [-0.071, 0.027]], DARK, s * 0.165, -0.045, -0.052));
         g.add(rod([s * 0.478, -0.018, 0.175], [s * 0.5, 0.04, 0.215], 0.007, WHITE)); // cánh lượn đầu cánh
-        g.add(box(0.026, 0.012, 0.03, DARK, s * 0.017, 0.04, -0.435)); // kính buồng lái
+        g.add(box(0.026, 0.012, 0.03, DARK, s * 0.017, 0.04, -0.435)); // kính buồng lái, chưa dán phim
       });
     },
 
     train: function (g) {
-      // 4 toa tàu cao tốc, mũi khí động học
+      // 4 toa tàu cao tốc, mũi nhọn cho lẹ. Ước gì Bắc Nam có thiệt
       for (var i = 0; i < 4; i++) {
         var z = -0.37 + i * 0.25;
         g.add(rounded(0.11, 0.12, 0.215, 0.012, WHITE, 0.06, z));

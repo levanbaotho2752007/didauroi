@@ -1,10 +1,10 @@
 // nammoadidaphat dung bug nua
 /**
- * AnimationEngine: đạo diễn của cả cái clip.
+ * AnimationEngine: đạo diễn kiêm quay phim kiêm bưng nước của cả cái clip.
  *
  * Tiêu đề → chạy hết từng chặng → cái kết (phần này nằm bên ending.js).
- * Luật duy nhất phải nhớ: drawFrame(t) chỉ phụ thuộc vào t. Không random, không setTimeout.
- * Nhờ vậy lúc xem trước đẹp sao thì lúc xuất MP4 ra y chang vậy.
+ * Luật nhà này có một điều: drawFrame(t) chỉ được nghe lời t. Random hay setTimeout là ra ngủ ngoài hiên.
+ * Nhờ vậy xem trước đẹp sao thì MP4 ra y chang, không có vụ hàng trên mạng với hàng nhận về.
  */
 ;(function () {
   'use strict';
@@ -13,19 +13,19 @@
   const END = window.Ending;
   const W = G.W, H = G.H;
   const FONT = '"Be Vietnam Pro", system-ui, sans-serif';
-  const STEP = 1 / 60;            // camera được tính trước 60 lần mỗi giây
+  const STEP = 1 / 60;            // mỗi giây tính camera 60 lần, chăm hơn tui đi học
 
-  const MIN_DIST = 0.0008;        // zoom sát nhất, cỡ 5 km
-  const STOP_DIST = 0.16;         // độ cao lúc máy bay đường dài đáp xuống, cỡ 1.000 km
+  const MIN_DIST = 0.0008;        // zoom sát nhất cỡ 5 km, sát nữa là vô nhà người ta
+  const STOP_DIST = 0.16;         // độ cao nền khi bay đường dài, cỡ 1.000 km, cao hơn cả giá vàng
 
-  // Trong phố đường chồng đường, mỗi chuyến một màu cho đỡ rối
+  // Đường trong phố rối như tô mì, mỗi chuyến một màu cho dễ gắp
   const CITY_COLORS = ['#ff9a3d', '#5cc8ff', '#ff6fae', '#8be28b', '#b79bff', '#ffd84d'];
 
   let cfg, ctx, stops, legs, media, info;
-  let track;                      // vị trí camera đã tính sẵn cho từng STEP
+  let track;                      // camera đứng đâu tính sẵn hết rồi, khỏi ứng biến
   let tStart, tEnd, total;        // mốc giây: hết tiêu đề, hết đường đi, hết clip
-  let endRate = 1;                // cái kết chạy nhanh hơn bình thường bao nhiêu lần
-  let target = 0;                 // số giây người dùng chọn, 0 là tự động
+  let endRate = 1;                // cái kết phải chạy lẹ hơn mấy lần
+  let target = 0;                 // khách đòi mấy giây, 0 là "sao cũng được"
   const flags = {};
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -33,7 +33,7 @@
   const ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
   const easeOut = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
   const lerp = (a, b, t) => a + (b - a) * t;
-  const logLerp = (a, b, t) => Math.exp(lerp(Math.log(a), Math.log(b), t)); // zoom phải nội suy kiểu này mới đều tay
+  const logLerp = (a, b, t) => Math.exp(lerp(Math.log(a), Math.log(b), t)); // zoom phải kiểu này mới đều tay, kiểu thường là lắc như xe lam
   const locale = () => window.currentLang === 'en' ? 'en-US' : 'vi-VN';
 
   /* ========== Hoàng Sa, Trường Sa ========== */
@@ -44,7 +44,7 @@
   ];
 
 
-  /* ========== Quốc gia: tra mã theo tọa độ, tên, cờ ========== */
+  /* ========== Quốc gia: đang đứng đất nước nào, cờ màu gì ========== */
 
   let geoIndex = null;
 
@@ -61,7 +61,7 @@
       geoIndex[code].forEach(function (r) {
         for (var i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
           var dx = r[i] - lng, dy = r[i + 1] - lat, d = dx * dx + dy * dy;
-          if (d < bestD) { bestD = d; best = code; } // sát biển có thể rơi ra ngoài: lấy nước gần nhất
+          if (d < bestD) { bestD = d; best = code; } // đứng sát biển hay bị tính là đang bơi: lấy nước gần nhất vớt lên
           if ((r[i + 1] > lat) !== (r[j + 1] > lat) &&
               lng < (r[j] - r[i]) * (lat - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
         }
@@ -85,7 +85,7 @@
     try {
       var r = await fetch('https://cdn.jsdelivr.net/npm/flag-icons@7.2.3/flags/4x3/' + code.toLowerCase() + '.svg');
       if (!r.ok) return;
-      // Safari/Firefox cần SVG có kích thước cụ thể mới vẽ được lên canvas
+      // Safari với Firefox tiểu thư lắm, SVG phải khai rõ dài rộng mới chịu vẽ
       var svg = (await r.text()).replace('<svg ', '<svg width="160" height="120" ');
       var img = new Image();
       img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
@@ -95,14 +95,14 @@
   }
 
 
-  /* ========== Dựng hình từng chặng ========== */
+  /* ========== Trải nhựa từng chặng ========== */
 
-  // Chuyến 0 đi giữa, chuyến 1 dạt phải, chuyến 2 dạt trái... để đi đi về về không đè lên nhau
+  // Chuyến 0 đi giữa, chuyến 1 dạt phải, chuyến 2 dạt trái... đi đi về về mà không ủi nhau
   function laneShift(lane) {
     return (lane % 2 ? 1 : -1) * Math.ceil(lane / 2);
   }
 
-  // Đường bộ: đi theo đường sá thật do OSRM trả về
+  // Đường bộ: OSRM chỉ sao đi vậy, cấm leo lề
   function roadPoints(a, b, theta, lane) {
     const stride = Math.ceil(a.road.length / 500);
     const last = a.road.length - 1;
@@ -117,12 +117,12 @@
     return pts.map((p, i) => {
       const dir = pts[Math.min(pts.length - 1, i + 2)].clone().sub(pts[Math.max(0, i - 2)]);
       if (!dir.lengthSq()) return p;
-      const edge = Math.min(1, 8 * Math.min(i, pts.length - 1 - i) / pts.length); // hai đầu vẫn chụm về đúng chỗ
+      const edge = Math.min(1, 8 * Math.min(i, pts.length - 1 - i) / pts.length); // hai đầu vẫn chụm lại, dạt đâu thì dạt nhớ đường về
       return p.clone().addScaledVector(dir.cross(p).normalize(), offset * edge).normalize();
     });
   }
 
-  // Không có đường bộ (máy bay, tàu, thuyền): cong theo cung tròn lớn, bẻ thêm sang bên cho mềm
+  // Máy bay, tàu, thuyền: cong theo cung tròn lớn, bẻ thêm chút sang bên cho nó mềm như bún
   function arcPoints(a, b, theta, index, lane, fly) {
     const n = clamp(Math.round(theta * 90), 60, 160);
     const side = a.v.clone().cross(b.v).normalize();
@@ -157,9 +157,10 @@
     const sameCountry = a.code && a.code === b.code;
     return {
       a, b, theta, pts, len, vehicle: a.vehicle, km: a.km,
-      outline: ground.filter((p, i) => i % 6 === 0 || i === ground.length - 1), // bản rút gọn để tính khung hình
-      // Chặng thường thì khung hình ôm sát hai đầu, chặng rất dài thì camera bay theo máy bay
+      outline: ground.filter((p, i) => i % 6 === 0 || i === ground.length - 1), // bản tóm tắt để tính khung hình, ai rảnh đọc hết
+      // Chặng thường thì ôm trọn hai đầu vô hình, chặng siêu dài thì camera xách dép chạy theo máy bay
       framed: theta < (sameCountry ? 0.26 : 0.17),
+      far: theta * 6371 > FAR_KM,
       bearing: legBearing(a, b),
       line: G.addLine(G.makeLine(pts, colorful ? CITY_COLORS[index % CITY_COLORS.length] : cfg.routeColor, 5.5)),
       shadow: fly ? G.addLine(G.makeLine(ground, '#000000', 3)) : null
@@ -172,7 +173,7 @@
     return Math.sin(Math.atan2(d.dot(f.east), d.dot(f.north))) * 0.22;
   }
 
-  // Khung nhìn nhỏ nhất chứa trọn các điểm
+  // Khung nhỏ nhất mà nhét đủ mọi người, kiểu chụp hình gia đình ngày Tết
   function fit(points, bearing) {
     const c = new THREE.Vector3();
     points.forEach(p => c.add(p));
@@ -190,7 +191,7 @@
   // 0.225 với 0.30 ở đâu ra? Ngồi canh cho hai cái nhãn không văng khỏi màn hình đó.
   // Đừng sửa. Sửa là Hà Nội trôi ra Biển Đông.
 
-  // Xe đang ở đâu và quay mặt hướng nào khi đã đi được s phần của chặng (0–1)
+  // Đi được s phần chặng (0–1) rồi thì xe đang ở đâu, mặt ngó hướng nào
   function along(leg, s) {
     const last = leg.len.length - 1;
     const want = clamp(s, 0, 1) * leg.len[last];
@@ -212,28 +213,31 @@
     };
   }
 
-  /* ========== Chia thời gian ========== */
+  /* ========== Chia thời gian (khó hơn chia tay) ========== */
 
-  // Xe máy là 1, số càng lớn thì mỗi chặng chiếu càng lâu. Người dùng chỉnh được ở màn hình xem trước.
+  // Xe máy là 1, số càng lớn thì chiếu càng lâu. Khách chỉnh được ở màn xem trước, đừng cãi khách.
   let pace = { moto: 1, bicycle: 1, car: 4, train: 4, boat: 4, plane: 8 };
 
-  const TURN = 0.45;      // giây để camera chuyển từ vùng này sang vùng khác
+  const TURN = 0.45;      // giây để camera quay xe từ vùng này sang vùng khác
   const LINGER = 0.75;    // ở mỗi vùng ít nhất chừng này giây, không thì chưa kịp thấy gì đã đi
+  const FAR_KM = 200;     // xa hơn chừng này là luôn zoom ra rồi zoom vô tận nơi, lệnh sếp Ken, miễn bàn
+  const FLY = 1.5;        // zoom ra, bay, zoom vào: ít hơn chừng này giây là chóng mặt
+  const NEAR = 0.014;     // độ cao lúc sà xuống nơi, khung rộng cỡ 30 km, gần thấy được mùi phở
 
   function makeView(list) {
     const alone = list.length === 1;
     const area = fit(alone ? list[0].outline : list.flatMap(l => l.outline), 0);
-    return { legs: list, d: area.d, area, fresh: list.some(l => l.fresh) };
+    return { legs: list, d: area.d, area, fresh: list.some(l => l.fresh), far: list.some(l => l.far) };
   }
 
-  // Gom các chặng liền nhau trong cùng một vùng vào chung một khung hình: chạy lòng vòng Sài Gòn là một khung,
-  // bay ra Hà Nội là một khung, xe máy ngoài Hà Nội lại là một khung khác.
+  // Mấy chặng cùng xóm thì ngồi chung một khung hình: lòng vòng Sài Gòn là một khung,
+  // bay ra Hà Nội là một khung, xe máy ngoài Hà Nội khung khác. Chặng xa thì VIP, luôn ngồi riêng.
   function groupViews(limit) {
-    const CITY = 0.03; // cỡ một thành phố, trong tầm này thì cứ gom thoải mái
+    const CITY = 0.03; // cỡ một thành phố, trong tầm này thì gom như gom đồ sale
     const views = [];
     legs.forEach(l => {
       const one = makeView([l]), last = views[views.length - 1];
-      if (last && l.framed) {
+      if (last && !last.far && !l.far) {
         const both = makeView([...last.legs, l]);
         if (both.d <= Math.max(CITY, 2.2 * Math.min(last.small, one.d))) {
           both.small = Math.min(last.small, one.d);
@@ -245,15 +249,18 @@
       views.push(one);
     });
 
-    // Clip ngắn quá không đủ thời gian xoay máy thì gộp bớt: cặp nào gộp vào đỡ mất chi tiết nhất thì gộp trước,
-    // vùng lần đầu ghé thì cố giữ
+    // Clip ngắn quá thì phải ngồi ghép bàn: cặp nào ghép vô đỡ kỳ nhất thì ghép trước,
+    // chỗ nào lần đầu tới thì ráng chừa bàn riêng
     const price = (x, y) => {
+      if (x.far || y.far) return Infinity;
       const small = x.small < y.small ? x : y;
       return Math.log(makeView([...x.legs, ...y.legs]).d / small.small) * (small.fresh ? 3 : 1);
     };
     const prices = views.slice(1).map((v, i) => price(views[i], v));
     while (views.length > limit) {
-      const i = prices.indexOf(Math.min(...prices));
+      const cheapest = Math.min(...prices);
+      if (cheapest === Infinity) break; // còn toàn khách VIP, hết ghép bàn được
+      const i = prices.indexOf(cheapest);
       const both = makeView([...views[i].legs, ...views[i + 1].legs]);
       both.small = Math.min(views[i].small, views[i + 1].small);
       views.splice(i, 2, both);
@@ -297,27 +304,32 @@
     endRate = target && room - ending < weights * 0.15 ? 1 / 0.75 : 1;
     let travel = Math.max(1.2, room - ending / endRate);
 
-    const views = groupViews(target ? Math.max(1, Math.floor(travel * 0.85 / (TURN + LINGER))) : Infinity);
+    const flights = legs.filter(l => l.far).length;
+    const roomLeft = travel * 0.85 - flights * (TURN + FLY) * 0.75; // chặng xa chịu nhanh hơn tí, nhường chỗ cho xe máy
+    const views = groupViews(target ? flights + Math.max(1, Math.floor(roomLeft / (TURN + LINGER))) : Infinity);
     let fixed = (views.length - 1) * TURN + legs.reduce((sum, l) => sum + l.pause, 0);
-    if (!target) travel = fixed + weights * clamp((38 - fixed) / weights, 0.16, 0.45);
+    views.forEach(v => { v.least = v.far ? FLY : LINGER; });
+    const least = views.reduce((sum, v) => sum + v.least, 0);
+    if (!target) travel = fixed + Math.max(least * 1.25, weights * clamp((38 - fixed) / weights, 0.16, 0.45));
     const squeeze = Math.min(1, travel * 0.45 / fixed);
     fixed *= squeeze;
 
-    // Chia phần còn lại theo hệ số từng loại xe. Vùng nào ít quá thì bù cho đủ LINGER, lấy bớt của vùng khác.
+    // Chia phần còn lại theo hệ số xe. Vùng nào đói quá thì xin bớt của vùng giàu, giống lì xì mẹ giữ giùm nhưng có trả lại.
     const moving = travel - fixed;
-    const linger = Math.min(LINGER, moving * 0.8 / views.length);
+    const tight = Math.min(1, moving * 0.8 / least);
+    views.forEach(v => { v.least *= tight; });
     views.forEach(v => { v.weight = v.legs.reduce((sum, l) => sum + l.weight, 0); v.short = false; });
     let unit = 0;
     for (let again = true; again;) {
       again = false;
       const rest = views.filter(v => !v.short);
-      unit = (moving - linger * (views.length - rest.length)) / rest.reduce((sum, v) => sum + v.weight, 0);
-      rest.forEach(v => { if (v.weight * unit < linger) v.short = again = true; });
+      unit = (moving - views.reduce((sum, v) => sum + (v.short ? v.least : 0), 0)) / rest.reduce((sum, v) => sum + v.weight, 0);
+      rest.forEach(v => { if (v.weight * unit < v.least) v.short = again = true; });
     }
 
     let t = tStart, km = 0;
     views.forEach((v, n) => v.legs.forEach((l, i) => {
-      const time = l.weight * (v.short ? linger / v.weight : unit);
+      const time = l.weight * (v.short ? v.least / v.weight : unit);
       const leaving = i === v.legs.length - 1 && n < views.length - 1;
       l.t0 = t;
       l.t1 = t += time * 0.86;
@@ -336,22 +348,28 @@
     return i;
   }
 
-  /* ========== Camera ========== */
+  /* ========== Camera (ông nội khó chiều nhất file này) ========== */
 
-  // Chỗ camera nên đứng khi xe đã đi được s phần của chặng
+  // Xe đi được s phần chặng rồi thì camera nên đứng đâu cho khỏi vướng
   function pose(l, s) {
     const at = along(l, s).pos.normalize();
-    if (l.view) return { focus: l.view.focus.clone().lerp(at, l.quick ? 0.05 : 0.22).normalize(), d: l.view.d };
-    const climb = 0.66 * l.theta * l.theta + 0.15 * l.theta;
-    return { focus: at, d: STOP_DIST + climb * Math.pow(Math.sin(Math.PI * s), 1.3) };
+    if (l.far) { // cất cánh sát đất, lên cao ngắm trọn đường bay, rồi sà xuống tận cửa nhà
+      const climb = 0.66 * l.theta * l.theta + 0.15 * l.theta;
+      const wide = l.view || { focus: at, d: STOP_DIST + climb };
+      // Còn xa thì còn ở trên cao, tới gần mới hạ. Hạ sớm quá là cày luôn ruộng người ta mà chưa tới nơi
+      const d = Math.min(wide.d, NEAR + 8 * Math.min(at.angleTo(l.a.v), at.angleTo(l.b.v)));
+      return { focus: G.slerp(at, wide.focus, (d - NEAR) / (wide.d - NEAR)), d };
+    }
+    return { focus: l.view.focus.clone().lerp(at, l.quick ? 0.05 : 0.22).normalize(), d: l.view.d };
   }
+  // Hạ cánh xong phải thấy mái nhà người ta. Đứng trên trời chỉ tay "đó, Huế đó" thì ai mà tin.
 
   function desired(t) {
     const i = legAt(t), l = legs[i], next = legs[i + 1];
     let { focus, d } = pose(l, ease(ramp(t, l.t0, l.t1)));
     let turn = l.turn;
 
-    if (next && t > l.t1) { // đang dừng: tranh thủ xoay máy sang chặng sau
+    if (next && t > l.t1) { // xe dừng thì quay phim chạy trước, nghề này bạc lắm
       const n = pose(next, 0);
       const e = ease(ramp(t, lerp(l.t1, l.t2, 0.12), l.t2));
       const zoomed = logLerp(d, n.d, e);
@@ -365,8 +383,8 @@
   // Cái w ở trên: dời tâm theo tốc độ zoom, không phải theo thời gian. Zoom vào thì dời trước, zoom ra thì dời sau.
   // Mất nguyên buổi tối mới ngộ ra. Trước đó camera cứ zoom thẳng xuống biển.
 
-  // Cho camera "đuổi theo" vị trí lý tưởng qua hai lớp trễ nên lúc nào cũng mượt.
-  // Tính sẵn một lần thành mảng, muốn tua tới giây nào cũng có.
+  // Camera đuổi theo chỗ lý tưởng qua hai lớp trễ. Đuổi hoài không kịp, nhưng được cái mượt.
+  // Tính sẵn một lần thành mảng, muốn tua giây nào cũng có, cuộc đời mà được vậy thì đỡ.
   function buildTrack() {
     const tau = 0.075, a = 1 - Math.exp(-STEP / tau);
     const copy = c => ({ focus: c.focus.clone(), ld: c.ld, bearing: c.bearing, pitch: c.pitch });
@@ -379,7 +397,7 @@
     const first = desired(tStart), second = copy(first);
     track = [];
     for (let t = tStart; t <= tEnd + STEP; t += STEP) {
-      chase(first, desired(t + 2 * tau)); // nhìn trước 2τ để bù phần bị trễ
+      chase(first, desired(t + 2 * tau)); // ngó trước 2τ để bù phần đi trễ, ai hay trễ học tập đi
       chase(second, first);
       track.push(copy(second));
     }
@@ -391,7 +409,7 @@
     const cam = { focus: c.focus, d: Math.exp(c.ld), pitch: c.pitch, bearing: c.bearing };
     if (t > tEnd) return END.camera((t - tEnd) * endRate, info, cam);
 
-    if (t < tStart && !media.length) { // tiêu đề nằm trên quả địa cầu rồi lao xuống nhà
+    if (t < tStart && !media.length) { // đang ngắm Trái Đất thì cắm đầu lao thẳng về nhà
       const home = stops[0], near = cam.d;
       const away = 1 - ease(ramp(t, tStart * 0.42, tStart));
       const far = G.vec(home.lng - 28 + t * 2, clamp(home.lat * 0.6 + 8, -30, 45));
@@ -404,7 +422,7 @@
     return cam;
   }
 
-  /* ========== Chuẩn bị trước khi chiếu ========== */
+  /* ========== Hậu trường, đi chợ trước khi nấu ========== */
 
   async function openMedia(files) {
     var out = [];
@@ -435,7 +453,7 @@
         id, first,
         name: shorten(s.name), lat: s.lat, lng: s.lng, month: s.month,
         road: s.road, km: s.km, vehicle: s.vehicle,
-        // File JSON có sẵn tổng số lần ghé thì dùng luôn, không thì đếm theo lộ trình
+        // File JSON đếm sẵn thì xài luôn, không thì bấm ngón tay đếm
         count: s.count || 0,
         visit: s.count || visits[id],
         v: G.vec(s.lng, s.lat),
@@ -474,13 +492,13 @@
     return Promise.all(need.map(f => document.fonts.load(f, 'ĐịađiểmRecap2026').catch(() => {})));
   }
 
-  // Số liệu cho cái kết
+  // Số liệu để cuối clip đem ra lòe thiên hạ
   function summarize() {
     const t = window.t, home = stops[0], local = cfg.mode === 'noithanh';
     const places = stops.filter(s => s.first);
     const codes = [...new Set(stops.map(s => s.code))].filter(Boolean);
 
-    // "Khách quen": nơi có tên được ghé nhiều nhất, nhà mình thì không tính
+    // "Khách quen": chỗ ghé nhiều nhất. Nhà mình không tính, ở nhà mà đòi khách quen gì
     const named = stops.filter(s => s.name && s.id !== home.id);
     const fav = named.reduce((best, s) => !best || s.visit > best.visit ? s : best, null);
     let badge = '';
@@ -523,14 +541,14 @@
     schedule();
     buildTrack();
 
-    // Đi trước một vòng xem cần những tấm ảnh vệ tinh nào, tải hết rồi mới chiếu
+    // Chạy nháp một vòng coi cần ảnh vệ tinh nào, tải hết rồi mới chiếu, khỏi vừa chiếu vừa chạy đi mua
     const cams = [];
     for (let t = media.length ? tStart : 0; t < total; t += 0.12) cams.push(cameraAt(t));
     await G.preload(cams, onProgress || (() => {}));
     await G.ensure(cameraAt(media.length ? tStart : 0));
   }
 
-  /* ========== Đồ nghề vẽ ========== */
+  /* ========== Đồ nghề họa sĩ vườn ========== */
 
   function rrect(x, y, w, h, r) {
     ctx.beginPath(); ctx.moveTo(x + r, y);
@@ -545,14 +563,14 @@
     ctx.drawImage(flags[code], x, y - h / 2, w, h); ctx.restore();
   }
 
-  // Tên dài thì cắt ở ranh giới chữ cho khỏi tràn khung hình
+  // Tên dài quá thì hớt bớt đuôi, cắt đúng kẽ chữ chứ không chém ngang lưng
   function shorten(name, max = 26) {
     if (!name || name.length <= max) return name;
     const cut = name.slice(0, max), space = cut.lastIndexOf(' ');
     return (space > 8 ? cut.slice(0, space) : cut).trimEnd() + '…';
   }
 
-  // Nhãn địa điểm: cờ + tên + ×số lần. Nơi không rõ tên thì chỉ có số lần.
+  // Bảng tên: cờ + tên + ×số lần. Không khai tên thì đeo mỗi con số, như áo đá banh.
   function pill(x, y, code, name, count, alpha, size) {
     if (alpha <= 0.01) return;
     const label = name || (count ? '' : '•');
@@ -591,7 +609,7 @@
     ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.fill();
   }
 
-  // Vòng sóng lan trên mặt đất quanh điểm v
+  // Vòng sóng lan quanh điểm v, kiểu "ê tui tới rồi nè"
   function pulse(v, age) {
     if (age < 0 || age > 0.9) return;
     var f = G.frameAt(v), px = G.distanceTo(v) / G.FOCAL;
@@ -610,7 +628,7 @@
     });
   }
 
-  /* ========== Từng lớp của khung hình, vẽ từ dưới lên ========== */
+  /* ========== Từng lớp khung hình, đắp từ dưới lên như bánh kem ========== */
 
   function drawIntro(t) {
     const m = media.find(q => t < q.t0 + q.dur) || media[media.length - 1];
@@ -622,7 +640,7 @@
     drawMadeBy(H * 0.028, alpha * ramp(t, 0, 0.25));
   }
 
-  // Có ảnh mở đầu thì dùng kiểu chữ này
+  // Có ảnh mở đầu thì diện bộ chữ này cho sang
   function drawScriptTitle(alpha) {
     // "2026 TRAVEL Recap": từ đầu & từ cuối chữ bay, phần giữa chữ in đậm
     var words = (cfg.openingText || '').trim().split(/\s+/);
@@ -638,17 +656,17 @@
     ctx.font = '700 ' + size + 'px "Josefin Sans", ' + FONT;
     ctx.fillText(mid, W / 2, 272);
     ctx.font = '104px MonteCarlo, cursive';
-    ctx.strokeStyle = '#fbe19a'; ctx.lineWidth = 1.6; // nét chữ đậm hơn một chút cho dễ đọc
+    ctx.strokeStyle = '#fbe19a'; ctx.lineWidth = 1.6; // độn thêm tí nét cho đỡ ốm nhom
     ctx.fillText(top, W / 2 - 6, 272 - size * 0.76); ctx.strokeText(top, W / 2 - 6, 272 - size * 0.76);
     ctx.font = '112px MonteCarlo, cursive';
     ctx.fillText(bottom, W / 2 - 4, 272 + 52); ctx.strokeText(bottom, W / 2 - 4, 272 + 52);
     ctx.restore();
   }
 
-  // Không có ảnh thì chữ trắng đậm phía trên địa cầu
+  // Không có ảnh thì chữ trắng bự chà bá phía trên địa cầu
   function drawPlainTitle(t) {
     const out = ramp(tStart - t, 0.3, 0.9);
-    const alpha = out * ramp(t, 0.4, 0.7); // link hiện trước, chữ hiện sau, lúc tắt thì tắt chung
+    const alpha = out * ramp(t, 0.4, 0.7); // link ra trước, chữ ra sau, lúc về thì về chung một chuyến
     const words = (cfg.openingText || '').trim().split(/\s+/);
     drawMadeBy(H * 0.04, out * ramp(t, 0, 0.25));
     END.text(ctx, words[0], H * 0.137, 84, '#f2f2f2', alpha);
@@ -660,7 +678,7 @@
     END.text(ctx, window.t('site_url'), y + 38, 32, '#ffd23f', alpha, 1, 800);
   }
 
-  // Chặng đang đi thì đậm, chặng cũ mảnh và mờ lại
+  // Chặng đang đi thì đậm, chặng cũ mờ dần như crush cấp ba
   function styleRoutes(s) {
     const { t, i, l, out } = s, city = cfg.mode === 'noithanh';
     legs.forEach((q, j) => {
@@ -673,7 +691,7 @@
       const old = j < i ? ramp(t, legs[j + 1].t0, legs[j + 1].t0 + 0.35) : 0;
       let width = 5.5 - (city ? 1 : 2.9) * old;
       let opacity = 1 - (city ? 0.12 : 0.5) * old;
-      if (out > 0 && !info.local) { // cái kết: từng đường bị hút vào quả cầu ánh sáng
+      if (out > 0 && !info.local) { // cái kết: từng đường bị hút vô quả cầu như tiền vô Shopee
         const turn = 0.5 * j / legs.length;
         width += 1.5;
         opacity = Math.max(opacity, 0.85) * (1 - ramp(out, 0.75 + turn, 1.05 + turn));
@@ -688,7 +706,7 @@
     });
   }
 
-  // Nước nào đang đứng hoặc sắp tới thì sáng lên
+  // Nước nào đang đứng hoặc sắp tới thì bật đèn đón khách
   function litCountries(s) {
     if (s.t < tStart) return [];
     const { a, b } = s.l, glow = {};
@@ -719,7 +737,7 @@
     let size = window.VehicleModels.SIZE[s.l.vehicle];
     if (s.l.view) {
       const p0 = G.project(s.l.a.v), p1 = G.project(s.l.b.v);
-      size = Math.min(size, Math.max(46, Math.hypot(p0.x - p1.x, p0.y - p1.y) * 0.5)); // chặng ngắn thì xe nhỏ lại
+      size = Math.min(size, Math.max(46, Math.hypot(p0.x - p1.x, p0.y - p1.y) * 0.5)); // chặng ngắn thì xe teo lại, không là cái xe đè bẹp cả quận
     }
     size *= ease(ramp(s.gone, 0, 0.1)) * ease(ramp(1 - s.gone, 0, 0.07));
     if (size < 2) return;
@@ -727,7 +745,7 @@
     ctx.drawImage(G.drawVehicle({ type: s.l.vehicle, pos: at.pos, fwd: at.fwd, size, roll }), 0, 0);
   }
 
-  // 0 khi nhãn ra khỏi khung, 1 khi nằm gọn bên trong
+  // 0 là lọt ra ngoài, 1 là ngồi ngay ngắn trong khung
   function inside(p) {
     if (p.hidden) return 0;
     return ramp(p.x, -30, 30) * ramp(W + 30 - p.x, 0, 60) * ramp(p.y, 10, 60) * ramp(H + 10 - p.y, 0, 60);
@@ -756,7 +774,7 @@
     const { t, l, out, gone } = s;
     if (t < tStart) return;
 
-    if (out > 0 && info.local) { // cái kết nội thành: hiện hết mọi nơi
+    if (out > 0 && info.local) { // cái kết nội thành: điểm danh hết, đừng hòng trốn
       const most = id => Math.max(...stops.filter(q => q.id === id).map(q => q.visit));
       info.places.forEach(p => {
         const q = G.project(p.v);
@@ -768,7 +786,7 @@
 
     const A = G.project(l.a.v), B = G.project(l.b.v);
     const GAP = 36, SIZE = 24;
-    // Đầu nào nằm thấp hơn trên màn hình thì đeo nhãn phía dưới, khỏi đè lên đường đi
+    // Đứa nào đứng thấp thì đeo bảng tên phía dưới, khỏi che đường người ta đi
     const tilt = clamp((A.y - B.y) / 90, -1, 1);
     const settled = l.view ? 1 : ramp(gone, 0, 0.12) * ramp(1 - gone, 0, 0.12);
     const side = low => -GAP + 2 * GAP * ease(Math.max(0, low) * settled);
@@ -778,12 +796,12 @@
     if (t > l.t1) showA *= 1 - ramp(t, l.t1, lerp(l.t1, l.t2, 0.5));
     pill(A.x, A.y + side(tilt), l.a.code, l.a.name, visits(l.a), inside(A) * showA, SIZE);
 
-    const notYet = t < l.t1 && l.b.name && !l.b.count && visits(l.b) ? 1 : 0; // chưa tới nơi thì chưa tính lần này
+    const notYet = t < l.t1 && l.b.name && !l.b.count && visits(l.b) ? 1 : 0; // chưa tới nơi thì chưa tính, đừng có khai khống
     const showB = (l.view ? ramp(gone, 0.02, 0.2) : ramp(gone, 0.62, 0.8)) * (1 - ramp(out, 0.1, 0.4));
     pill(B.x, B.y + side(-tilt), l.b.code, l.b.name, visits(l.b) - notYet, inside(B) * showB, SIZE);
   }
 
-  // Tên nước lộ dần từ trái sang phải, rời đi thì mờ
+  // Tên nước kéo màn từ trái qua phải, đi rồi thì mờ dần, tình nghĩa vậy thôi
   function drawCountryTitle(s) {
     const { t, i, l, out } = s;
     let leg = l, open = 0, fade = 1;
@@ -853,10 +871,10 @@
 
     const i = legAt(t), l = legs[i];
     const cam = cameraAt(t);
-    const out = (t - tEnd) * endRate;          // giây tính từ lúc vào cái kết, âm là chưa tới
+    const out = (t - tEnd) * endRate;          // giây tính từ lúc vô cái kết, âm là còn đang mải chơi
     const s = {
       t, i, l, cam, out,
-      gone: ease(ramp(t, l.t0, l.t1)),         // xe đã đi được bao nhiêu phần chặng này
+      gone: ease(ramp(t, l.t0, l.t1)),         // đi được mấy phần đường rồi, "sắp tới rồi" đó
       near: l.a.code === l.b.code,
       showSea: cam.d > 0.16 && out < 0.35
     };
@@ -877,7 +895,7 @@
   }
   // Thứ tự ở trên là thứ tự đè lên nhau. Đổi chỗ hai dòng là máy bay chui xuống dưới lòng đất.
 
-  /* ========== API ========== */
+  /* ========== API, quầy giao dịch với bên ngoài ========== */
 
   let controller = null;
 
@@ -891,7 +909,7 @@
     prepare: function (config, onProgress) { stop(); return prepare(config, onProgress); },
     play: function () {
       stop();
-      if (!track) return; // chưa dựng xong
+      if (!track) return; // chưa dựng xong mà đòi xem, từ từ
       var c = controller = { dead: false }, t = 0, last = performance.now(), playing = null;
       requestAnimationFrame(function tick(now) {
         if (c.dead) return;
@@ -908,13 +926,13 @@
       });
     },
     stop: stop,
-    // sec = 0: tự động. Gọi được cả trước lẫn sau khi dựng
+    // sec = 0: tự động. Gọi trước hay sau khi dựng đều được, dễ tính lắm
     setDuration: function (sec) { target = sec; if (track) { schedule(); buildTrack(); } },
-    // { moto: 1, car: 4, plane: 8 }: số càng lớn thì loại xe đó chiếu càng lâu
+    // { moto: 1, car: 4, plane: 8 }: số càng lớn thì đi càng lề mề
     setPace: function (next) { pace = Object.assign({}, pace, next); if (track) { schedule(); buildTrack(); } },
     getPace: function () { return Object.assign({}, pace); },
     getDuration: function () { return total; },
-    // Vẽ khung hình tại giây t của video xuất, chờ đủ ảnh vệ tinh và khung video mở đầu
+    // Vẽ khung hình tại giây t lúc xuất. Chờ đủ ảnh vệ tinh mới vẽ, thiếu người không khai tiệc
     renderFrame: async function (t) {
       var m = t < tStart && media.filter(function (q) { return t < q.t0 + q.dur; })[0];
       if (m && m.video) {
@@ -928,6 +946,6 @@
       if (!m) await G.ensure(cameraAt(clamp(t, 0, total)));
       drawFrame(t);
     },
-    debug: function () { return { total, tStart, tEnd, legs }; } // cho người tò mò gõ trong console
+    debug: function () { return { total, tStart, tEnd, legs, cameraAt }; } // cho người tò mò gõ trong console
   };
 })();

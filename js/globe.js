@@ -1,43 +1,43 @@
 // nammoadidaphat dung bug nua
 /**
- * Globe — quả địa cầu 3D (Three.js) cho video "Đi Đâu Rồi?"
- * Nguyên tắc: mỗi khung hình là hàm thuần của trạng thái truyền vào (không có animation ngầm),
- * nhờ vậy bản xem trước và bản xuất MP4 giống hệt nhau.
- * Bán kính Trái Đất = 1. Khoảng cách trong file này đều tính theo bán kính Trái Đất.
+ * Globe: quả địa cầu 3D (Three.js). Hội Trái Đất phẳng vui lòng thoát ra giùm.
+ * Nguyên tắc: đưa gì vẽ nấy, không có animation lén lút sau lưng,
+ * nhờ vậy bản xem trước với bản MP4 giống nhau như hai giọt trà đá.
+ * Bán kính Trái Đất = 1, khoảng cách nào cũng tính theo nó. Số nhỏ cho đỡ sợ toán.
  */
 ;(function () {
   'use strict';
 
   var W = 720, H = 1280, FOV = 36;
-  var FOCAL = (H / 2) / Math.tan(FOV / 2 * Math.PI / 180); // tiêu cự tính bằng pixel
-  var FOCUS_Y = 0.43;   // điểm camera nhìn vào nằm ở 43% chiều cao khung, chừa chỗ cho dòng km
+  var FOCAL = (H / 2) / Math.tan(FOV / 2 * Math.PI / 180); // tiêu cự tính bằng pixel, dân nhiếp ảnh đừng la
+  var FOCUS_Y = 0.43;   // nhìn vô chỗ 43% chiều cao, chừa mặt tiền cho dòng km
   var RAD = Math.PI / 180;
 
-  // Hai lớp ảnh vệ tinh: NASA Blue Marble khi nhìn xa, Esri chồng dần lên khi zoom sát.
-  // lift: làm sáng ảnh, y = 1-(1-x)^lift, đo khớp với màu trong video mẫu.
-  // from: lớp Esri chỉ tải từ zoom này trở lên (thấp hơn đã có NASA).
+  // Hai lớp ảnh vệ tinh: nhìn xa thì NASA lo, zoom sát thì Esri nhảy vô thay ca.
+  // lift: app làm trắng cho Trái Đất, y = 1-(1-x)^lift, đo khớp màu video mẫu.
+  // from: Esri chỉ đi làm từ zoom này trở lên (thấp hơn đã có NASA gánh).
   var NASA = { id: 'n', from: 0, max: 8, lift: 1.85, url: function (z, x, y) {
     return 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/' + z + '/' + y + '/' + x + '.jpeg';
   } };
   var ESRI = { id: 'e', from: 7, max: 16, lift: 1.12, url: function (z, x, y) {
     return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x;
   } };
-  // Độ hiện của lớp Esri theo khoảng cách camera
+  // Lại gần cỡ nào thì Esri mới chịu ló mặt
   function esriAlpha(d) { return Math.max(0, Math.min(1, Math.log(0.072 / d) / Math.log(0.072 / 0.03))); }
-  var ROOT_Z = 2;       // 16 tile gốc luôn giữ trong bộ nhớ
-  var MAX_GPU = 320;    // số tile tối đa trên GPU (~110MB), đủ nhẹ cho iPhone
+  var ROOT_Z = 2;       // 16 tile gốc giữ khư khư, của để dành
+  var MAX_GPU = 320;    // tối đa nhiêu đây tile (~110MB), thêm nữa là iPhone xin nghỉ việc
 
   var renderer, camera, canvas, camD = 1;
   var tileScene, groundScene, lineScene, vehicleScene, airScene;
   var tiles = {}, blobs = {}, frameNo = 0;
 
-  /* ========== Toán cầu ========== */
+  /* ========== Toán cầu (cầu trời cho đúng) ========== */
 
   function vec(lng, lat) {
     var c = Math.cos(lat * RAD);
     return new THREE.Vector3(c * Math.sin(lng * RAD), Math.sin(lat * RAD), c * Math.cos(lng * RAD));
   }
-  // Nội suy theo cung tròn lớn
+  // Đi theo cung tròn lớn, vì khoan xuyên lòng đất thì tốn mũi khoan
   function slerp(a, b, t) {
     var w = a.angleTo(b);
     if (w < 1e-9) return a.clone();
@@ -45,7 +45,7 @@
     return a.clone().multiplyScalar(Math.sin((1 - t) * w) / s).addScaledVector(b, Math.sin(t * w) / s).normalize();
   }
 
-  /* ========== Tile vệ tinh ========== */
+  /* ========== Lát gạch vệ tinh ========== */
 
   function tileInfo(src, z, x, y) {
     var key = src.id + z + '/' + x + '/' + y;
@@ -65,7 +65,7 @@
   }
 
   function buildMesh(t, texture) {
-    // Tọa độ đỉnh tính từ tâm tile để không mất độ chính xác float khi zoom gần
+    // Tính tọa độ từ tâm tile, không thì zoom gần float nó say, đất rung bần bật
     var seg = Math.max(8, 128 >> t.z), pos = [], uv = [], idx = [];
     for (var j = 0; j <= seg; j++) {
       for (var i = 0; i <= seg; i++) {
@@ -104,7 +104,7 @@
           return new Promise(function (ok) { setTimeout(ok, 400); }).then(function () { return attempt(left - 1); });
         });
       };
-      blobs[t.key] = attempt(2).catch(function () { return null; }); // lỗi hẳn → dùng tile cha
+      blobs[t.key] = attempt(2).catch(function () { return null; }); // hư hẳn rồi thì con dại cái mang, xài tile cha
     }
     return blobs[t.key];
   }
@@ -112,7 +112,7 @@
   function loadTile(t) {
     if (t.mesh || t.failed) return Promise.resolve();
     if (!t.promise) {
-      var scene = tileScene; // init() lại giữa chừng thì bỏ kết quả cũ
+      var scene = tileScene; // đang tải mà bị init() lại thì bỏ, hàng cũ không nhận
       t.promise = fetchBlob(t).then(function (b) { return b && createImageBitmap(b); }).catch(function () { return null; }).then(function (img) {
         t.promise = null;
         if (scene !== tileScene) return;
@@ -129,8 +129,8 @@
     return t.promise;
   }
 
-  // Chọn tile cho góc nhìn hiện tại. ideal=true: trả về mọi tile cần có (để tải trước);
-  // ideal=false: chỉ vẽ tile đã tải, tile con chưa đủ thì vẽ tạm tile cha.
+  // Đi chợ chọn tile. ideal=true: ghi hết những thứ cần mua (để tải trước);
+  // ideal=false: có gì nấu nấy, con chưa về đủ thì cha đứng ra che tạm.
   function selectTiles(ideal) {
     var draw = [], missing = [], cam = camera.position, cd = cam.length();
     var horizon = Math.acos(Math.min(1, 1 / cd)), dir = cam.clone().normalize();
@@ -164,7 +164,7 @@
   }
   // Tóm tắt: nhìn gần thì chẻ ô vuông làm bốn, chẻ tới khi nào nét thì thôi. Nhìn xa thì khỏi, lười có lý do.
 
-  /* ========== Đường nét (ribbon có bề rộng tính theo pixel) ========== */
+  /* ========== Thợ kẻ đường (bề rộng tính theo pixel) ========== */
 
   var LINE_VS = [
     'attribute vec3 dir;attribute float side;attribute float t;',
@@ -178,13 +178,13 @@
   var LINE_FS = [
     'uniform vec3 color;uniform vec3 c2;uniform vec3 c3;uniform float grad;uniform float soft;uniform float opacity;uniform float progress;uniform float width;varying float vS;varying float vT;varying vec3 vP;',
     'void main(){if(vT>progress)discard;',
-    // Khuất sau Trái Đất: tia từ camera tới điểm cắt mặt cầu
+    // Núp sau Trái Đất thì khỏi vẽ: bắn tia từ camera ra coi có đụng đất không
     ' vec3 d=vP-cameraPosition;float k=clamp(-dot(cameraPosition,d)/dot(d,d),0.,1.);',
     ' if(k<.9999&&length(cameraPosition+k*d)<.9995)discard;',
     ' float aa=clamp((1.-abs(vS))*(width+1.)*.5,0.,1.);',
     ' vec3 base=grad>.5?(vT<.5?mix(color,c2,vT*2.):mix(c2,c3,vT*2.-1.)):color;',
     ' vec3 c=mix(base*.72,base*1.12,smoothstep(1.,.35,abs(vS)));',
-    ' if(soft>.5)aa=pow(1.-abs(vS),2.);', // quầng sáng: mờ dần ra mép
+    ' if(soft>.5)aa=pow(1.-abs(vS),2.);', // quầng sáng, mờ dần ra mép như động lực học tập
     ' gl_FragColor=vec4(c,opacity*aa);}'
   ].join('\n');
 
@@ -238,7 +238,7 @@
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     var fill = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      // Điểm khuất sau đường chân trời được kéo về đúng đường chân trời
+      // Điểm nào trốn sau chân trời thì xách cổ kéo về đúng chân trời
       vertexShader: [
         'void main(){vec3 p=position;float c=length(cameraPosition);vec3 n=cameraPosition/c;float h=dot(p,n);',
         'if(h<1./c){p=n/c+normalize(p-n*h)*sqrt(1.-1./(c*c));}',
@@ -270,7 +270,7 @@
     renderer.render(groundScene, camera);
   }
 
-  /* ========== Khởi tạo ========== */
+  /* ========== Bơm hơi quả địa cầu ========== */
 
   function init() {
     if (!renderer) {
@@ -298,12 +298,12 @@
     groundScene = new THREE.Scene();
     lineScene = new THREE.Scene();
     vehicleScene = new THREE.Scene();
-    // Đèn gắn theo camera để phương tiện luôn được chiếu sáng như nhau
+    // Đèn đeo theo camera, xe đi đâu cũng được đánh đèn như idol
     vehicleScene.add(new THREE.AmbientLight(0xffffff, 0.5));
     var sun = new THREE.DirectionalLight(0xffffff, 0.52);
     vehicleScene.userData.sun = sun;
     vehicleScene.add(sun);
-    // Hai chỏm cực: bản đồ Mercator chỉ phủ tới vĩ độ 85
+    // Vá hai đầu cực: Mercator chỉ phủ tới vĩ độ 85, để hở là Trái Đất thủng nóc
     [[1, 0x1c4887], [-1, 0xf8f9fa]].forEach(function (c) {
       var cap = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 4, 0, 6.2832, 0, 5.2 * RAD),
         new THREE.MeshBasicMaterial({ color: c[1], depthTest: false, depthWrite: false }));
@@ -317,7 +317,7 @@
     return Promise.all(roots(NASA).map(loadTile));
   }
 
-  // Nền sao cố định (dãy giả ngẫu nhiên để lần dựng nào cũng giống nhau)
+  // Rải sao giả ngẫu nhiên: lần nào dựng cũng y chang, sao giấy chứ không phải sao trời
   function starField() {
     var pos = [], seed = 7, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (var i = 0; i < 900; i++) {
@@ -331,7 +331,7 @@
     return p;
   }
 
-  // Viền khí quyển xanh: sáng nhất tại mép địa cầu, tính theo khoảng cách tia nhìn tới tâm
+  // Viền khí quyển xanh, sáng nhất ở mép (tính theo khoảng cách tia nhìn tới tâm). AQI ở đây luôn đẹp
   function atmosphere() {
     var m = new THREE.Mesh(new THREE.SphereGeometry(1.09, 96, 64), new THREE.ShaderMaterial({
       vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
@@ -363,7 +363,7 @@
    * cam = { focus: Vector3 đơn vị, d: khoảng cách tới điểm nhìn, pitch, bearing (rad),
    *         fy: vị trí dọc của điểm nhìn trên khung (mặc định 0.43) } */
 
-  function frameAt(p) { // hướng bắc & đông tại điểm p
+  function frameAt(p) { // đứng ở p thì bắc với đông bên nào, khỏi cần la bàn
     var east = new THREE.Vector3(0, 1, 0).cross(p).normalize();
     return { east: east, north: p.clone().cross(east) };
   }
@@ -382,7 +382,7 @@
     camera.updateMatrixWorld(true);
   }
 
-  // Điểm 3D → pixel trên khung 720×1280; hidden=true nếu khuất sau Trái Đất
+  // Điểm 3D → pixel trên khung 720×1280; hidden=true nếu đang trốn sau Trái Đất
   function project(p) {
     var c = camera.position, d = p.clone().sub(c);
     var k = Math.max(0, Math.min(1, -c.dot(d) / d.dot(d)));
@@ -392,7 +392,7 @@
     return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H, hidden: hidden || behind };
   }
 
-  /* ========== Vẽ ========== */
+  /* ========== Cầm cọ lên ========== */
 
   // Vẽ mặt đất + quốc gia + đường bay. highlights: [{code, alpha}]
   function drawGround(cam, highlights) {
@@ -408,7 +408,7 @@
     renderer.render(airScene, camera);
     renderer.render(lineScene, camera);
     sel.missing.forEach(loadTile);
-    // Dọn tile lâu không dùng
+    // Tile nào lâu không đụng thì đem cho đồng nát
     var live = Object.keys(tiles).map(function (k) { return tiles[k]; }).filter(function (t) { return t.mesh && (t.z > ROOT_Z || t.src === ESRI); });
     if (live.length > MAX_GPU) {
       live.sort(function (a, b) { return a.used - b.used; }).slice(0, live.length - MAX_GPU)
@@ -417,7 +417,7 @@
     return canvas;
   }
 
-  // Vẽ riêng phương tiện trên nền trong suốt. v = { type, pos, fwd, size(px), roll, up(không bắt buộc) }
+  // Vẽ riêng con xe trên nền trong suốt, như tách nền ảnh thẻ. v = { type, pos, fwd, size(px), roll, up(không bắt buộc) }
   function drawVehicle(v) {
     var m = window.VehicleModels.get(v.type);
     var up = v.up || v.pos.clone().normalize();
@@ -439,7 +439,7 @@
     return canvas;
   }
 
-  // Tải đủ tile cho một góc nhìn rồi mới cho vẽ (dùng khi xuất video)
+  // Chờ đủ tile mới cho vẽ (lúc xuất video), hàng xuất khẩu không được lỗi
   async function ensure(cam) {
     for (;;) {
       setCamera(cam);
@@ -449,7 +449,7 @@
     }
   }
 
-  // Tải trước dữ liệu ảnh cho danh sách góc nhìn
+  // Tích trữ ảnh trước cho cả danh sách góc nhìn, như mua mì gói trước bão
   async function preload(cams, onProgress) {
     var list = {}, done = 0;
     cams.forEach(function (c) { setCamera(c); selectTiles(true).draw.forEach(function (t) { list[t.key] = t; }); });

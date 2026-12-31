@@ -1,5 +1,5 @@
 // nammoadidaphat dung bug nua
-// Đọc file JSON Timeline của Google Maps thành danh sách [{ name, lat, lng }]
+// Đọc trộm nhật ký Google Maps (có xin phép) thành danh sách [{ name, lat, lng }]
 (function () {
     const MERGE_KM = 0.5;
 
@@ -10,19 +10,19 @@
         return 12742 * Math.asin(Math.sqrt(h));
     }
 
-    // Gom cả 3 định dạng về chung { name, lat, lng, time }
+    // Google đẻ ra 3 định dạng, tui gom hết về chung { name, lat, lng, time }
     function readPoints(data) {
         const points = [];
         const add = (lat, lng, time, name, visits = 0) => {
             if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
             if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return;
             points.push({
-                // Chỉ lấy tên địa điểm, bỏ phần địa chỉ sau dấu phẩy
+                // Lấy tên thôi, phần sau dấu phẩy dài như sớ thì bỏ
                 name: typeof name === 'string' ? name.split(',')[0].trim() : '',
                 lat,
                 lng,
-                visits, // chỉ đếm bản ghi "ghé thăm"; Records.json là dấu vết GPS thô nên không đếm
-                time: Date.parse(time) || Number(time) || 0 // ISO hoặc mili giây
+                visits, // chỉ đếm "ghé thăm" đàng hoàng; Records.json là GPS thô, chạy ngang cũng ghi nên không tính
+                time: Date.parse(time) || Number(time) || 0 // ISO hay mili giây gì cũng nuốt
             });
         };
 
@@ -31,7 +31,7 @@
             add(p?.latitudeE7 / 1e7, p?.longitudeE7 / 1e7, p?.timestamp || p?.timestampMs);
         }
 
-        // Semantic Location History (mỗi tháng một file)
+        // Semantic Location History (mỗi tháng một file, như tiền điện)
         for (const item of data.timelineObjects || []) {
             const visit = item?.placeVisit;
             const loc = visit?.location;
@@ -52,8 +52,8 @@
         return points;
     }
 
-    // Gộp các điểm cách nhau dưới 500m, ưu tiên điểm có tên.
-    // Chia bản đồ thành ô 0.01 độ để file Records.json lớn không bị treo máy.
+    // Cách nhau dưới 500m thì coi như một chỗ, ưu tiên đứa có tên.
+    // Chia bản đồ thành ô 0.01 độ, không thì file to đùng nó đứng máy, đứng luôn người.
     // shortcut: trên vĩ độ 63 hoặc sát kinh tuyến 180 có thể sót điểm trùng.
     function mergeNearby(points) {
         const cells = new Map();
@@ -89,7 +89,7 @@
             points.sort((a, b) => a.time - b.time);
             return mergeNearby(points).map(function (p) {
                 var result = { name: p.name, lat: p.lat, lng: p.lng, count: p.visits };
-                // Giữ lại tháng từ timestamp để hiển thị month label
+                // Giữ lại tháng, lát hiện lên clip cho nhớ hồi đó còn tiền
                 if (p.time > 0) {
                     var d = new Date(p.time);
                     if (!isNaN(d.getTime())) {
@@ -123,7 +123,7 @@
             console.error(e);
             window.toast(en ? 'Could not import this file' : 'Không nhập được file này');
         } finally {
-            input.value = ''; // để chọn lại đúng file đó vẫn chạy
+            input.value = ''; // chọn lại y file đó vẫn chạy, cho phép quay lại với người cũ
         }
     }
 

@@ -433,7 +433,7 @@
       visits[id] = (visits[id] || 0) + (i ? 1 : 0);
       return {
         id, first,
-        name: s.name, lat: s.lat, lng: s.lng, month: s.month,
+        name: shorten(s.name), lat: s.lat, lng: s.lng, month: s.month,
         road: s.road, km: s.km, vehicle: s.vehicle,
         // File JSON có sẵn tổng số lần ghé thì dùng luôn, không thì đếm theo lộ trình
         count: s.count || 0,
@@ -543,6 +543,13 @@
     if (!flags[code]) return;
     ctx.save(); rrect(x, y - h / 2, w, h, w * 0.1); ctx.clip();
     ctx.drawImage(flags[code], x, y - h / 2, w, h); ctx.restore();
+  }
+
+  // Tên dài thì cắt ở ranh giới chữ cho khỏi tràn khung hình
+  function shorten(name, max = 26) {
+    if (!name || name.length <= max) return name;
+    const cut = name.slice(0, max), space = cut.lastIndexOf(' ');
+    return (space > 8 ? cut.slice(0, space) : cut).trimEnd() + '…';
   }
 
   // Nhãn địa điểm: cờ + tên + ×số lần. Nơi không rõ tên thì chỉ có số lần.

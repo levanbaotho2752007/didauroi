@@ -133,6 +133,7 @@ input::-webkit-inner-spin-button { appearance: none; -webkit-appearance: none; }
 .ink {
   display: grid;
   align-content: center;
+  width: 100%;
   height: 100%;
   padding: 8px 18px;
   text-align: center;
@@ -163,6 +164,21 @@ input::-webkit-inner-spin-button { appearance: none; -webkit-appearance: none; }
 .pager { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; border-block: 1px solid var(--line); }
 .pager button { min-width: 92px; min-height: 48px; font-weight: 600; }
 .pager button:last-child { text-align: right; }
+
+/* ---------- Hộp xem bản đồ và sửa tên ---------- */
+
+.place-dialog { width: min(100% - 24px, 480px); max-height: calc(100dvh - 24px); margin: auto; overflow-y: auto; color: var(--ink); background: var(--paper-light); border: 0; border-top: 6px solid var(--cover); }
+.place-dialog:focus { outline: 0; }
+.place-dialog::backdrop { background: rgb(28 20 34 / .7); }
+.place-dialog iframe { display: block; width: 100%; height: min(320px, 42dvh); border: 0; background: var(--line); }
+.place-dialog form { padding: 14px 16px 16px; }
+.place-info { margin-bottom: 10px; color: var(--ink-soft); }
+.place-info:empty { display: none; }
+.place-dialog label { display: block; margin-bottom: 6px; font-size: 18px; font-weight: 700; }
+.place-dialog input { background: var(--paper); }
+.place-suggest { width: 100%; min-height: 46px; margin-top: 10px; padding: 8px 12px; text-align: left; border: 2px dashed var(--ink-soft); border-radius: 6px; }
+.place-dialog .link-btn { display: flex; align-items: center; color: inherit; }
+.place-foot { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-top: 12px; }
 
 /* ---------- Chế độ và tùy chỉnh ---------- */
 

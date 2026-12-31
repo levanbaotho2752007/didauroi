@@ -42,13 +42,16 @@
 
   // Nominatim miễn phí nhưng khó tính: mỗi giây chỉ hỏi một câu
   let lastAsk = 0;
-  async function searchPlace(query) {
+  async function askNominatim(path) {
     const wait = Math.max(0, lastAsk + 1000 - Date.now());
     lastAsk = Date.now() + wait;
     await sleep(wait);
+    return (await fetch('https://nominatim.openstreetmap.org/' + path)).json();
+  }
+
+  async function searchPlace(query) {
     try {
-      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&q=' + encodeURIComponent(query));
-      return (await r.json()).map(p => ({
+      return (await askNominatim('search?format=json&limit=5&q=' + encodeURIComponent(query))).map(p => ({
         name: p.display_name.split(',')[0].trim(),
         full: p.display_name,
         lat: parseFloat(p.lat),
@@ -112,7 +115,9 @@
     row.draggable = true;
     row.dataset.idx = index;
 
-    const ink = el('div', 'ink');
+    const ink = el('button', 'ink');
+    ink.type = 'button';
+    ink.addEventListener('click', () => openPlace(place));
     ink.append(el('span', 'location-name', nameOf(place)));
     if (state.home) ink.append(el('b', '', Math.round(kmBetween(state.home, place)).toLocaleString('vi-VN') + ' km'));
     const note = place.count ? t('visited', { n: place.count }) : place.name ? '' : place.lat.toFixed(3) + ', ' + place.lng.toFixed(3);
@@ -149,6 +154,56 @@
     grip.addEventListener('touchend', () => { row.classList.remove('dragging'); movePlace(index, over); });
   }
   // HTML5 có sẵn kéo thả, nhưng trên điện thoại thì "có sẵn" nghĩa là "tự làm đi em".
+
+  /* ---------- Chạm vào con dấu: xem trên bản đồ, đặt lại tên ---------- */
+
+  // Tên tự đặt được nhớ theo tọa độ, lần sau nhập lại file Google Maps khỏi gõ lại từ đầu
+  const spotKey = p => p.lat.toFixed(3) + ',' + p.lng.toFixed(3);
+  let myNames = {};
+  try { myNames = JSON.parse(localStorage.getItem('place-names')) || {}; } catch (e) { /* trình duyệt cấm thì thôi, chỉ là không nhớ */ }
+
+  function rename(place, name) {
+    place.name = name;
+    myNames[spotKey(place)] = name;
+    try { localStorage.setItem('place-names', JSON.stringify(myNames)); } catch (e) { console.warn('Không lưu được tên', e); }
+    renderPlaces();
+  }
+
+  let opened = null; // nơi đang mở trong hộp thoại
+
+  function openPlace(place) {
+    opened = place;
+    const { lat, lng } = place, pad = 0.004; // rộng cỡ vài con phố
+    const box = [lng - pad, lat - pad, lng + pad, lat + pad].join(',');
+    // replace: đổi src thẳng thì mỗi lần mở lại đẻ thêm một nấc trong nút Back
+    $('place-map').contentWindow.location.replace(`https://www.openstreetmap.org/export/embed.html?bbox=${box}&layer=mapnik&marker=${lat},${lng}`);
+    $('place-gmap').href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+    $('place-name').value = place.name;
+    $('place-info').textContent = [
+      state.home && t('from_home', { km: Math.round(kmBetween(state.home, place)).toLocaleString('vi-VN') }),
+      place.count && t('visited', { n: place.count })
+    ].filter(Boolean).join(', ');
+    $('place-suggest').hidden = true;
+    $('place-dialog').showModal();
+    $('place-dialog').focus(); // đừng nhảy vào ô nhập, bàn phím bật lên che mất bản đồ
+    suggestName(place);
+  }
+
+  // Hỏi OpenStreetMap xem chỗ này tên gì, có thì gợi ý chứ không tự điền
+  async function suggestName(place) {
+    try {
+      const r = await askNominatim(`reverse?format=json&zoom=18&accept-language=${window.currentLang}&lat=${place.lat}&lon=${place.lng}`);
+      const name = r.name || (r.display_name || '').split(',').slice(0, 2).join(',').trim();
+      if (opened !== place || !name || name === place.name) return;
+      const b = $('place-suggest');
+      b.textContent = t('use_name', { name });
+      b.onclick = () => { $('place-name').value = name; b.hidden = true; };
+      b.hidden = false;
+    } catch (e) {
+      console.warn('Không gợi ý được tên', e);
+    }
+  }
+  // Nó gợi ý "Hẻm 97" thì đừng giận. Nó đâu biết đó là nhà người yêu cũ.
 
   // Ô trống nét đứt, bấm vào là nhảy lên chỗ nhập
   function emptySlot() {
@@ -523,6 +578,13 @@
   });
   $('add-location-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addTypedPlace(); } });
 
+  // Lưu ngay lúc bấm, đừng đợi sự kiện close: nó tới trễ, người ta đã mở nơi khác mất rồi
+  $('place-dialog').querySelector('form').addEventListener('submit', () => {
+    const name = $('place-name').value.trim();
+    if (name !== opened.name) rename(opened, name);
+  });
+  $('place-dialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // bấm ra ngoài là đóng
+
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { $('hero-clip').autoplay = false; $('hero-clip').pause(); }
 
   // Đổi ngôn ngữ thì mấy chỗ do JS vẽ ra cũng phải vẽ lại
@@ -530,6 +592,7 @@
   window.setLang = lang => { setLang(lang); renderPlaces(); showDuration(); renderPaces(); };
 
   window.onLocationsImported = places => {
+    places.forEach(p => { p.name = myNames[spotKey(p)] || p.name; });
     state.places = state.places.concat(places);
     renderPlaces();
   };

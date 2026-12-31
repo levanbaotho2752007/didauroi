@@ -6,6 +6,7 @@
   var ffmpeg = null;
   var cancelled = false;
   var vehicleSvgCache = {}; // id → Image, tránh serialize mỗi frame
+  var lastVehicleSvgId = null; // track vehicle type changes
 
   // Vẽ hình chữ nhật bo góc lên canvas (chỉ path, chưa fill)
   function roundRect(ctx, x, y, w, h, r) {
@@ -91,7 +92,7 @@
         ctx.save();
         ctx.translate(vLeft, vTop);
         ctx.rotate(angleDeg * Math.PI / 180);
-        var vSize = 72; // kích thước vehicle trên canvas 720px
+        var vSize = 100; // kích thước vehicle trên canvas 720px (20cqw ≈ 100px)
         // Serialize SVG → Image → drawImage
         try {
           var svgStr = new XMLSerializer().serializeToString(activeSvg);

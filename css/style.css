@@ -273,7 +273,7 @@ input[type=file]::file-selector-button {
 
 #vehicle-icon {
   position: absolute; z-index: 10;
-  width: 16cqw; height: 16cqw;
+  width: 20cqw; height: 20cqw;
   translate: -50% -50%;
   /* rotation set by JS via style.rotate */
   filter: drop-shadow(0 3px 10px rgba(0,0,0,.8)) drop-shadow(0 0 15px rgba(77,166,255,.35));

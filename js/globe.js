@@ -1,0 +1,432 @@
+/**
+ * Globe — quả địa cầu 3D (Three.js) cho video "Đi Đâu Rồi?"
+ * Nguyên tắc: mỗi khung hình là hàm thuần của trạng thái truyền vào (không có animation ngầm),
+ * nhờ vậy bản xem trước và bản xuất MP4 giống hệt nhau.
+ * Bán kính Trái Đất = 1. Khoảng cách trong file này đều tính theo bán kính Trái Đất.
+ */
+;(function () {
+  'use strict';
+
+  var W = 720, H = 1280, FOV = 36;
+  var FOCAL = (H / 2) / Math.tan(FOV / 2 * Math.PI / 180); // tiêu cự tính bằng pixel
+  var FOCUS_Y = 0.40;   // điểm camera nhìn vào nằm ở 40% chiều cao khung, như video mẫu
+  var RAD = Math.PI / 180;
+
+  // lift: làm sáng ảnh, y = 1-(1-x)^lift, đo khớp với màu trong video mẫu
+  // Ảnh vệ tinh: NASA Blue Marble cho đường dài, Esri cho nội thành (NASA chỉ có tới zoom 8)
+  var SOURCES = {
+    nasa: { max: 8, lift: 1.85, url: function (z, x, y) {
+      return 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/' + z + '/' + y + '/' + x + '.jpeg';
+    } },
+    esri: { max: 17, lift: 1.0, url: function (z, x, y) {
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x;
+    } }
+  };
+  var ROOT_Z = 2;       // 16 tile gốc luôn giữ trong bộ nhớ
+  var MAX_GPU = 320;    // số tile tối đa trên GPU (~110MB), đủ nhẹ cho iPhone
+
+  var renderer, camera, canvas, source;
+  var tileScene, groundScene, lineScene, vehicleScene;
+  var tiles = {}, blobs = {}, frameNo = 0;
+
+  /* ========== Toán cầu ========== */
+
+  function vec(lng, lat) {
+    var c = Math.cos(lat * RAD);
+    return new THREE.Vector3(c * Math.sin(lng * RAD), Math.sin(lat * RAD), c * Math.cos(lng * RAD));
+  }
+  // Nội suy theo cung tròn lớn
+  function slerp(a, b, t) {
+    var w = a.angleTo(b);
+    if (w < 1e-9) return a.clone();
+    var s = Math.sin(w);
+    return a.clone().multiplyScalar(Math.sin((1 - t) * w) / s).addScaledVector(b, Math.sin(t * w) / s).normalize();
+  }
+
+  /* ========== Tile vệ tinh ========== */
+
+  function tileInfo(z, x, y) {
+    var key = z + '/' + x + '/' + y;
+    if (tiles[key]) return tiles[key];
+    var n = 1 << z;
+    var lat = function (v) { return Math.atan(Math.sinh(Math.PI * (1 - 2 * v / n))) / RAD; };
+    var lng = function (u) { return u / n * 360 - 180; };
+    var center = vec(lng(x + 0.5), lat(y + 0.5));
+    var radius = 0;
+    [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0], [0.5, 1]].forEach(function (c) {
+      radius = Math.max(radius, center.angleTo(vec(lng(x + c[0]), lat(y + c[1]))));
+    });
+    return (tiles[key] = {
+      key: key, z: z, x: x, y: y, lat: lat, lng: lng, center: center, radius: radius,
+      size: 2 * Math.PI * Math.cos(lat(y + 0.5) * RAD) / n, mesh: null, promise: null, used: 0
+    });
+  }
+
+  function buildMesh(t, texture) {
+    // Tọa độ đỉnh tính từ tâm tile để không mất độ chính xác float khi zoom gần
+    var seg = Math.max(8, 128 >> t.z), pos = [], uv = [], idx = [];
+    for (var j = 0; j <= seg; j++) {
+      for (var i = 0; i <= seg; i++) {
+        var p = vec(t.lng(t.x + i / seg), t.lat(t.y + j / seg)).sub(t.center);
+        pos.push(p.x, p.y, p.z);
+        uv.push(i / seg, j / seg);
+        if (i < seg && j < seg) {
+          var a = j * (seg + 1) + i, b = a + seg + 1;
+          idx.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    var m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { map: { value: texture }, lift: { value: source.lift } },
+      vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'varying vec2 v;uniform sampler2D map;uniform float lift;void main(){gl_FragColor=vec4(1.-pow(1.-texture2D(map,v).rgb,vec3(lift)),1.);}',
+      depthTest: false, depthWrite: false
+    }));
+    m.position.copy(t.center);
+    m.frustumCulled = false;
+    return m;
+  }
+
+  function fetchBlob(t) {
+    if (!blobs[t.key]) {
+      var attempt = function (left) {
+        return fetch(source.url(t.z, t.x, t.y)).then(function (r) {
+          if (!r.ok) throw new Error('tile ' + r.status);
+          return r.blob();
+        }).catch(function (e) {
+          if (!left) throw e;
+          return new Promise(function (ok) { setTimeout(ok, 400); }).then(function () { return attempt(left - 1); });
+        });
+      };
+      blobs[t.key] = attempt(2).catch(function () { return null; }); // lỗi hẳn → dùng tile cha
+    }
+    return blobs[t.key];
+  }
+
+  function loadTile(t) {
+    if (t.mesh || t.failed) return Promise.resolve();
+    if (!t.promise) {
+      var scene = tileScene; // init() lại giữa chừng thì bỏ kết quả cũ
+      t.promise = fetchBlob(t).then(function (b) { return b && createImageBitmap(b); }).catch(function () { return null; }).then(function (img) {
+        t.promise = null;
+        if (scene !== tileScene) return;
+        if (!img) { t.failed = true; return; }
+        var tex = new THREE.Texture(img);
+        tex.flipY = false;
+        tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        tex.needsUpdate = true;
+        t.mesh = buildMesh(t, tex);
+        t.used = frameNo;
+        tileScene.add(t.mesh);
+      });
+    }
+    return t.promise;
+  }
+
+  // Chọn tile cho góc nhìn hiện tại. ideal=true: trả về mọi tile cần có (để tải trước);
+  // ideal=false: chỉ vẽ tile đã tải, tile con chưa đủ thì vẽ tạm tile cha.
+  function selectTiles(ideal) {
+    var draw = [], missing = [], cam = camera.position, cd = cam.length();
+    var horizon = Math.acos(Math.min(1, 1 / cd)), dir = cam.clone().normalize();
+    var frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    var sphere = new THREE.Sphere();
+    var visible = function (t) {
+      if (dir.angleTo(t.center) - t.radius > horizon) return false;
+      sphere.center.copy(t.center); sphere.radius = 2 * Math.sin(t.radius / 2);
+      return frustum.intersectsSphere(sphere);
+    };
+    var ready = function (t) { return ideal || t.mesh; };
+    (function visit(list) {
+      list.forEach(function (t) {
+        if (ideal) draw.push(t);
+        var dist = Math.max(cam.distanceTo(t.center) - t.radius, cd - 1), kids = [];
+        if (t.z < source.max && t.size * FOCAL / dist > 330) {
+          for (var i = 0; i < 4; i++) {
+            var k = tileInfo(t.z + 1, t.x * 2 + (i & 1), t.y * 2 + (i >> 1));
+            if (visible(k)) { kids.push(k); if (!ready(k) && !k.failed) missing.push(k); }
+          }
+          if (kids.every(ready)) { visit(kids); return; }
+        }
+        if (!ideal) draw.push(t);
+      });
+    })(roots().filter(visible));
+    return { draw: draw, missing: missing };
+  }
+
+  /* ========== Đường nét (ribbon có bề rộng tính theo pixel) ========== */
+
+  var LINE_VS = [
+    'attribute vec3 dir;attribute float side;attribute float t;',
+    'uniform float width;uniform vec2 res;uniform float px;varying float vS;varying float vT;varying vec3 vP;',
+    'void main(){vS=side;vT=t;vP=position;',
+    ' float e=max(distance(position,cameraPosition)*.002,1e-7);',
+    ' vec4 a=projectionMatrix*viewMatrix*vec4(position,1.);vec4 b=projectionMatrix*viewMatrix*vec4(position+dir*e,1.);',
+    ' vec2 d=(b.xy/b.w-a.xy/a.w)*res;d=length(d)>1e-6?normalize(d):vec2(1.,0.);',
+    ' a.xy+=vec2(-d.y,d.x)*side*(width+1.)/res*a.w;gl_Position=a;}'
+  ].join('\n');
+  var LINE_FS = [
+    'uniform vec3 color;uniform float opacity;uniform float progress;uniform float width;varying float vS;varying float vT;varying vec3 vP;',
+    'void main(){if(vT>progress)discard;',
+    // Khuất sau Trái Đất: tia từ camera tới điểm cắt mặt cầu
+    ' vec3 d=vP-cameraPosition;float k=clamp(-dot(cameraPosition,d)/dot(d,d),0.,1.);',
+    ' if(k<.9999&&length(cameraPosition+k*d)<.9995)discard;',
+    ' float aa=clamp((1.-abs(vS))*(width+1.)*.5,0.,1.);',
+    ' vec3 c=mix(color*.72,color*1.12,smoothstep(1.,.35,abs(vS)));',
+    ' gl_FragColor=vec4(c,opacity*aa);}'
+  ].join('\n');
+
+  // pts: Vector3[]; trả về mesh có uniforms width/opacity/progress
+  function makeLine(pts, color, width) {
+    var n = pts.length, pos = [], dir = [], side = [], t = [], idx = [], len = [0];
+    for (var i = 1; i < n; i++) len.push(len[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    for (i = 0; i < n; i++) {
+      var d = pts[Math.min(n - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
+      for (var s = -1; s <= 1; s += 2) {
+        pos.push(pts[i].x, pts[i].y, pts[i].z); dir.push(d.x, d.y, d.z); side.push(s); t.push(len[i] / (len[n - 1] || 1));
+      }
+      if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('dir', new THREE.Float32BufferAttribute(dir, 3));
+    g.setAttribute('side', new THREE.Float32BufferAttribute(side, 1));
+    g.setAttribute('t', new THREE.Float32BufferAttribute(t, 1));
+    g.setIndex(idx);
+    var m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: {
+        color: { value: new THREE.Color(color) }, width: { value: width }, opacity: { value: 1 },
+        progress: { value: 1 }, res: { value: new THREE.Vector2(W, H) }
+      },
+      vertexShader: LINE_VS, fragmentShader: LINE_FS,
+      transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide
+    }));
+    m.frustumCulled = false;
+    return m;
+  }
+
+  /* ========== Tô sáng quốc gia (stencil: tô chẵn lẻ, nét ở mọi mức zoom) ========== */
+
+  var countries = {}, washScene, wash;
+
+  function addCountry(code, rings) {
+    var pos = [], group = new THREE.Group(), lines = new THREE.Group();
+    rings.forEach(function (r) {
+      var pts = [];
+      for (var i = 0; i < r.length; i += 2) pts.push(vec(r[i], r[i + 1]));
+      for (i = 1; i < pts.length - 1; i++) {
+        [pts[0], pts[i], pts[i + 1]].forEach(function (p) { pos.push(p.x, p.y, p.z); });
+      }
+      if (pts.length > 5) lines.add(makeLine(pts, '#a9d8f5', 2));
+    });
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    var fill = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      // Điểm khuất sau đường chân trời được kéo về đúng đường chân trời
+      vertexShader: [
+        'void main(){vec3 p=position;float c=length(cameraPosition);vec3 n=cameraPosition/c;float h=dot(p,n);',
+        'if(h<1./c){p=n/c+normalize(p-n*h)*sqrt(1.-1./(c*c));}',
+        'gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}'].join('\n'),
+      fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
+      side: THREE.DoubleSide, colorWrite: false, depthTest: false, depthWrite: false,
+      stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc,
+      stencilZPass: THREE.InvertStencilOp, stencilFail: THREE.InvertStencilOp, stencilZFail: THREE.InvertStencilOp
+    }));
+    fill.frustumCulled = false;
+    group.add(fill);
+    countries[code] = { fill: group, lines: lines };
+  }
+
+  function drawCountry(code, alpha) {
+    var c = countries[code];
+    if (!c || alpha <= 0.01) return;
+    groundScene.children.length = 0;
+    groundScene.add(c.fill);
+    renderer.clearStencil();
+    renderer.render(groundScene, camera);
+    wash.material.uniforms.a.value = alpha * 0.42;
+    renderer.render(washScene, camera);
+    groundScene.children.length = 0;
+    c.lines.children.forEach(function (l) { l.material.uniforms.opacity.value = alpha * 0.95; });
+    groundScene.add(c.lines);
+    renderer.render(groundScene, camera);
+  }
+
+  /* ========== Khởi tạo ========== */
+
+  function init(sourceName) {
+    source = SOURCES[sourceName];
+    if (!renderer) {
+      canvas = document.createElement('canvas');
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(1);
+      renderer.setSize(W, H, false);
+      renderer.autoClear = false;
+      camera = new THREE.PerspectiveCamera(FOV, W / H, 0.01, 100);
+      wash = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+        uniforms: { a: { value: 0 } },
+        vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+        fragmentShader: 'uniform float a;void main(){gl_FragColor=vec4(.66,.82,.84,a);}',
+        transparent: true, depthTest: false, depthWrite: false,
+        stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc
+      }));
+      wash.frustumCulled = false;
+      washScene = new THREE.Scene(); washScene.add(wash);
+    } else {
+      Object.keys(tiles).forEach(function (k) { freeTile(tiles[k]); });
+      lineScene.children.forEach(function (m) { m.geometry.dispose(); m.material.dispose(); });
+      if (blobs.src !== sourceName) blobs = {};
+    }
+    blobs.src = sourceName;
+    tiles = {};
+    tileScene = new THREE.Scene();
+    groundScene = new THREE.Scene();
+    lineScene = new THREE.Scene();
+    vehicleScene = new THREE.Scene();
+    // Đèn gắn theo camera để phương tiện luôn được chiếu sáng như nhau
+    vehicleScene.add(new THREE.AmbientLight(0xffffff, 0.5));
+    var sun = new THREE.DirectionalLight(0xffffff, 0.52);
+    vehicleScene.userData.sun = sun;
+    vehicleScene.add(sun);
+    // Hai chỏm cực: bản đồ Mercator chỉ phủ tới vĩ độ 85
+    [[1, 0x1c4887], [-1, 0xf8f9fa]].forEach(function (c) {
+      var cap = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 4, 0, 6.2832, 0, 5.2 * RAD),
+        new THREE.MeshBasicMaterial({ color: c[1], depthTest: false, depthWrite: false }));
+      if (c[0] < 0) cap.rotation.x = Math.PI;
+      cap.renderOrder = -1;
+      tileScene.add(cap);
+    });
+    return Promise.all(roots().map(loadTile));
+  }
+
+  function roots() {
+    var r = [];
+    for (var x = 0; x < 1 << ROOT_Z; x++) for (var y = 0; y < 1 << ROOT_Z; y++) r.push(tileInfo(ROOT_Z, x, y));
+    return r;
+  }
+
+  function freeTile(t) {
+    if (!t.mesh) return;
+    tileScene.remove(t.mesh);
+    t.mesh.material.uniforms.map.value.dispose();
+    t.mesh.material.dispose(); t.mesh.geometry.dispose();
+    t.mesh = null;
+  }
+
+  /* ========== Camera ==========
+   * cam = { focus: Vector3 đơn vị, d: khoảng cách tới điểm nhìn, pitch, bearing (rad) } */
+
+  function frameAt(p) { // hướng bắc & đông tại điểm p
+    var east = new THREE.Vector3(0, 1, 0).cross(p).normalize();
+    return { east: east, north: p.clone().cross(east) };
+  }
+
+  function setCamera(cam) {
+    var f = frameAt(cam.focus);
+    var up = f.north.multiplyScalar(Math.cos(cam.bearing)).addScaledVector(f.east, Math.sin(cam.bearing));
+    camera.position.copy(cam.focus)
+      .addScaledVector(cam.focus, cam.d * Math.cos(cam.pitch))
+      .addScaledVector(up, -cam.d * Math.sin(cam.pitch));
+    camera.up.copy(up);
+    camera.near = cam.d * 0.02; camera.far = cam.d * 4 + 4;
+    camera.setViewOffset(W, H, 0, (0.5 - FOCUS_Y) * H, W, H);
+    camera.lookAt(cam.focus);
+    camera.updateMatrixWorld(true);
+  }
+
+  // Điểm 3D → pixel trên khung 720×1280; hidden=true nếu khuất sau Trái Đất
+  function project(p) {
+    var c = camera.position, d = p.clone().sub(c);
+    var k = Math.max(0, Math.min(1, -c.dot(d) / d.dot(d)));
+    var hidden = k < 0.9999 && c.clone().addScaledVector(d, k).length() < 0.9995;
+    var behind = d.dot(camera.getWorldDirection(new THREE.Vector3())) <= 0;
+    var q = p.clone().project(camera);
+    return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H, hidden: hidden || behind };
+  }
+
+  /* ========== Vẽ ========== */
+
+  // Vẽ mặt đất + quốc gia + đường bay. highlights: [{code, alpha}]
+  function drawGround(cam, highlights) {
+    frameNo++;
+    setCamera(cam);
+    var sel = selectTiles(false);
+    tileScene.children.forEach(function (m) { if (m.renderOrder !== -1) m.visible = false; });
+    sel.draw.forEach(function (t) { if (t.mesh) { t.mesh.visible = true; t.used = frameNo; } });
+    renderer.setClearColor(0x1d1d1b, 1);
+    renderer.clear();
+    renderer.render(tileScene, camera);
+    highlights.forEach(function (h) { drawCountry(h.code, h.alpha); });
+    renderer.render(lineScene, camera);
+    sel.missing.forEach(loadTile);
+    // Dọn tile lâu không dùng
+    var live = Object.keys(tiles).map(function (k) { return tiles[k]; }).filter(function (t) { return t.mesh && t.z > ROOT_Z; });
+    if (live.length > MAX_GPU) {
+      live.sort(function (a, b) { return a.used - b.used; }).slice(0, live.length - MAX_GPU)
+        .forEach(function (t) { if (t.used < frameNo - 2) freeTile(t); });
+    }
+    return canvas;
+  }
+
+  // Vẽ riêng phương tiện trên nền trong suốt. v = { type, pos, fwd, size(px), roll }
+  function drawVehicle(v) {
+    var m = window.VehicleModels.get(v.type);
+    var up = v.pos.clone().normalize();
+    var back = v.fwd.clone().negate().normalize();
+    var right = up.clone().cross(back).normalize();
+    up = back.clone().cross(right);
+    m.matrixAutoUpdate = false;
+    m.matrix.makeBasis(right, up, back)
+      .multiply(new THREE.Matrix4().makeRotationZ(v.roll || 0))
+      .scale(new THREE.Vector3(1, 1, 1).multiplyScalar(v.size * camera.position.distanceTo(v.pos) / FOCAL))
+      .setPosition(v.pos);
+    m.matrixWorldNeedsUpdate = true;
+    vehicleScene.userData.sun.position.set(-0.7, 0.9, 0.8).applyQuaternion(camera.quaternion);
+    vehicleScene.add(m);
+    renderer.setClearColor(0, 0);
+    renderer.clear();
+    renderer.render(vehicleScene, camera);
+    vehicleScene.remove(m);
+    return canvas;
+  }
+
+  // Tải đủ tile cho một góc nhìn rồi mới cho vẽ (dùng khi xuất video)
+  async function ensure(cam) {
+    for (;;) {
+      setCamera(cam);
+      var need = selectTiles(false).missing;
+      if (!need.length) return;
+      await Promise.all(need.map(loadTile));
+    }
+  }
+
+  // Tải trước dữ liệu ảnh cho danh sách góc nhìn
+  async function preload(cams, onProgress) {
+    var list = {}, done = 0;
+    cams.forEach(function (c) { setCamera(c); selectTiles(true).draw.forEach(function (t) { list[t.key] = t; }); });
+    list = Object.keys(list).map(function (k) { return list[k]; });
+    var next = 0;
+    await Promise.all(Array.from({ length: 16 }, async function () {
+      while (next < list.length) {
+        await fetchBlob(list[next++]);
+        onProgress(++done / list.length);
+      }
+    }));
+    return list.length;
+  }
+
+  window.Globe = {
+    W: W, H: H, FOCAL: FOCAL,
+    vec: vec, slerp: slerp, frameAt: frameAt,
+    init: init, preload: preload, ensure: ensure,
+    prefetch: function (cam) { setCamera(cam); selectTiles(false).missing.forEach(loadTile); },
+    makeLine: makeLine, addLine: function (l) { lineScene.add(l); return l; },
+    addCountry: addCountry, hasCountry: function (c) { return !!countries[c]; },
+    drawGround: drawGround, drawVehicle: drawVehicle, project: project,
+    distanceTo: function (p) { return camera.position.distanceTo(p); }
+  };
+})();

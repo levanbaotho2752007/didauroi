@@ -20,7 +20,7 @@
             label_customize: 'Chỉnh clip của bạn',
             label_opening_text: 'Chữ mở đầu',
             label_closing_text: 'Chữ kết thúc',
-            label_closing_hint: '(Để trống = hiện tổng km)',
+            label_closing_hint: '(Để trống = chỉ hiện thống kê)',
             label_route_color: 'Màu tuyến đường',
             label_year: 'Năm',
             label_end_badge: 'Màn hình kết thúc',
@@ -55,7 +55,17 @@
             status_rendering: 'Đang render...',
             places: 'nơi',
             transport_title: 'Chọn phương tiện mỗi chặng',
-            transport_confirm: 'Bắt đầu dựng video ▶'
+            transport_confirm: 'Bắt đầu dựng video ▶',
+            label_return_home: 'Quay về nhà giữa các chuyến',
+            label_extras: 'Hiện tháng và số vòng Trái Đất (video mẫu không có)',
+            status_loading_map: 'Đang tải ảnh vệ tinh...',
+            export_eta: 'Đang dựng video, còn khoảng {s} giây ·',
+            video_duration: 'Video dài {s} giây',
+            err_export_unsupported: 'Trình duyệt không hỗ trợ xuất video. Hãy cập nhật iOS hoặc dùng Chrome.',
+            stat_places: 'ĐỊA ĐIỂM', stat_flights: 'CHUYẾN BAY', stat_trips: 'CHUYẾN ĐI',
+            stat_countries: 'QUỐC GIA &\nVÙNG LÃNH THỔ', stat_km: 'KM', stat_laps: 'vòng Trái Đất',
+            month_label: 'Tháng {n}',
+            credit_nasa: 'Ảnh vệ tinh: NASA Blue Marble', credit_esri: 'Ảnh vệ tinh: Esri World Imagery'
         },
         en: {
             app_title: 'Where Did You Go?',
@@ -76,7 +86,7 @@
             label_customize: 'Customize your clip',
             label_opening_text: 'Opening text',
             label_closing_text: 'Closing text',
-            label_closing_hint: '(Leave empty = show total km)',
+            label_closing_hint: '(Leave empty = stats only)',
             label_route_color: 'Route color',
             label_year: 'Year',
             label_end_badge: 'End screen',
@@ -111,7 +121,17 @@
             status_rendering: 'Rendering...',
             places: 'places',
             transport_title: 'Choose transport for each leg',
-            transport_confirm: 'Start building video ▶'
+            transport_confirm: 'Start building video ▶',
+            label_return_home: 'Return home between trips',
+            label_extras: 'Show month and laps around Earth (not in the reference video)',
+            status_loading_map: 'Loading satellite imagery...',
+            export_eta: 'Building video, about {s}s left ·',
+            video_duration: 'Video length: {s}s',
+            err_export_unsupported: 'This browser cannot export video. Update iOS or use Chrome.',
+            stat_places: 'PLACES', stat_flights: 'FLIGHTS', stat_trips: 'TRIPS',
+            stat_countries: 'COUNTRIES &\nTERRITORIES', stat_km: 'KM', stat_laps: 'laps around Earth',
+            month_label: 'Month {n}',
+            credit_nasa: 'Satellite imagery: NASA Blue Marble', credit_esri: 'Satellite imagery: Esri World Imagery'
         }
     };
 

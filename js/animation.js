@@ -381,6 +381,9 @@
           var brandEl = $('branding');
           if (brandEl) setOpacity(brandEl, 1);
 
+          // Tính locations đã đi qua (dùng cho month label + labels)
+          var passed = findPassedLocations(cfg.locations, coords, cumDists, routeProgress);
+
           // Month label — hiện tháng dựa trên location đang đi qua
           var monthEl = $('month-label');
           if (monthEl && cfg.locations && passed.length > 0) {
@@ -410,7 +413,6 @@
           }
 
           // Hiển thị location labels khi route đi qua
-          var passed = findPassedLocations(cfg.locations, coords, cumDists, routeProgress);
           for (var i = 0; i < passed.length; i++) {
             var idx = passed[i];
             if (!shownLabels[idx] && labelEls[idx]) {

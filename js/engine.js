@@ -510,7 +510,7 @@
     track = null;
 
     geoIndex = geoIndex || await getJson('assets/geo/index.json');
-    media = (cfg.introMedia || []).map(item => ({ ...item.media, crop: item.crop }));
+    media = (cfg.introMedia || []).map(item => ({ ...item.media, crop: item.crop, from: item.from, dur: item.dur }));
     let intro = 0;
     media.forEach(m => { m.t0 = intro; intro += m.dur; });
     tStart = intro || (cfg.openingText ? 2.6 : 1.4);
@@ -900,7 +900,7 @@
         var m = media.filter(function (q) { return t >= q.t0 && t < q.t0 + q.dur; })[0];
         if (m !== playing) {
           if (playing && playing.video) playing.el.pause();
-          if (m && m.video) { m.el.currentTime = 0; m.el.play().catch(function () {}); }
+          if (m && m.video) { m.el.currentTime = m.from; m.el.play().catch(function () {}); }
           playing = m;
         }
         if (t + 0.5 > tStart) G.prefetch(cameraAt(Math.min(total, t + 0.45)));
@@ -923,7 +923,7 @@
           var done = function () { clearTimeout(timer); m.el.removeEventListener('seeked', done); ok(); };
           var timer = setTimeout(done, 1500);
           m.el.addEventListener('seeked', done);
-          m.el.currentTime = Math.max(0.001, t - m.t0);
+          m.el.currentTime = Math.max(0.001, m.from + t - m.t0);
         });
       }
       if (!m) await G.ensure(cameraAt(clamp(t, 0, total)));

@@ -360,11 +360,13 @@
     const canvas = el('canvas');
     canvas.width = 270;
     canvas.height = 480;
-    open.append(canvas, el('span', '', t('crop_open')));
+    const label = el('span', '', t('crop_open'));
+    open.append(canvas, label);
     const paint = () => {
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, 270, 480); // ảnh PNG trong suốt mà không lau bảng trước là thấy người cũ hiện về
       Crop.draw(ctx, item.media, item.crop, 270, 480);
+      label.replaceChildren(t('crop_open'), el('small', '', t('sec_short', { s: num1(item.dur) })));
     };
 
     const picker = el('input');
@@ -378,7 +380,7 @@
     const use = file => {
       open.disabled = swap.disabled = true;
       item.ready = Crop.load(file).then(media => {
-        Object.assign(item, { file, media, crop: Crop.fresh() });
+        Object.assign(item, { file, media, crop: Crop.fresh() }, Crop.span(media));
         paint();
       }).catch(e => {
         console.warn('Không đọc được', file.name, e);
@@ -394,8 +396,13 @@
       picker.value = '';
     });
     open.addEventListener('click', async () => {
-      const crop = await Crop.edit(item.media, item.crop);
-      if (crop) { item.crop = crop; paint(); }
+      const edited = await Crop.edit(item);
+      if (edited) Object.assign(item, edited);
+      const v = item.media.el;
+      if (item.media.video && Math.abs(v.currentTime - item.from) > 0.02) { // quay về khung đầu của khúc đã cắt rồi hẵng chụp hình nhỏ
+        v.addEventListener('seeked', paint, { once: true });
+        v.currentTime = item.from;
+      } else paint();
     });
     slot.append(open, swap, picker);
     use(item.file);

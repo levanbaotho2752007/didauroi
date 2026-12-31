@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=Bungee&family=Literata:wght@400;600;700&family=Josefin+Sans:wght@700&family=MonteCarlo&display=swap&subset=vietnamese">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/style.css?v=29">
+  <link rel="stylesheet" href="css/style.css?v=30">
   <script>
     // Đuổi service worker của bản cũ, nó từng khiến Safari la làng "insecure"
     navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => r.unregister()));
@@ -173,6 +173,17 @@
     <canvas id="crop-canvas" width="720" height="1280"></canvas>
     <p data-i18n="crop_hint">Kéo để dời, chụm hai ngón để phóng to</p>
     <label class="crop-zoom"><span data-i18n="crop_zoom">Phóng</span><input type="range" id="crop-zoom" min="0" max="100" step="0.5"></label>
+    <label class="crop-zoom" id="photo-time"><span data-i18n="photo_time">Hiện</span><input type="range" id="photo-sec" min="0.5" max="8" step="0.1"><b id="photo-sec-text"></b></label>
+    <div id="trim" class="trim" hidden>
+      <div class="trim-head"><span id="trim-text"></span><button type="button" id="trim-play" class="btn"></button></div>
+      <div id="trim-bar" class="trim-bar">
+        <canvas id="trim-strip" width="640" height="96"></canvas>
+        <div id="trim-window" class="trim-window">
+          <button type="button" id="trim-from" class="trim-grip" role="slider" data-i18n-label="trim_from" aria-label="Điểm bắt đầu"></button>
+          <button type="button" id="trim-to" class="trim-grip" role="slider" data-i18n-label="trim_to" aria-label="Điểm kết thúc"></button>
+        </div>
+      </div>
+    </div>
     <div class="crop-tools">
       <button type="button" id="crop-turn" class="btn" data-i18n="crop_turn">Xoay</button>
       <button type="button" id="crop-fit" class="btn" data-i18n="crop_fit">Vừa khung</button>
@@ -205,15 +216,15 @@
   <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
-  <script src="js/i18n.js?v=29"></script>
-  <script src="js/import.js?v=29"></script>
-  <script src="js/globe.js?v=29"></script>
-  <script src="js/vehicles.js?v=29"></script>
-  <script src="js/ending.js?v=29"></script>
-  <script src="js/engine.js?v=29"></script>
-  <script src="js/export.js?v=29"></script>
-  <script src="js/crop.js?v=29"></script>
-  <script src="js/names.js?v=29"></script>
-  <script src="js/app.js?v=29"></script>
+  <script src="js/i18n.js?v=30"></script>
+  <script src="js/import.js?v=30"></script>
+  <script src="js/globe.js?v=30"></script>
+  <script src="js/vehicles.js?v=30"></script>
+  <script src="js/ending.js?v=30"></script>
+  <script src="js/engine.js?v=30"></script>
+  <script src="js/export.js?v=30"></script>
+  <script src="js/crop.js?v=30"></script>
+  <script src="js/names.js?v=30"></script>
+  <script src="js/app.js?v=30"></script>
 </body>
 </html>

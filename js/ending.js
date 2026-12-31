@@ -1,7 +1,7 @@
 /**
  * Ending — cái kết của video.
- * "Đi xa": các đường bay cuộn thành cuộn len, máy bay kéo sợi len quấn quanh Trái Đất,
- *          đếm số vòng rồi pháo hoa.
+ * "Đi xa": các đường bay tụ thành quả cầu ánh sáng, máy bay kéo dải cực quang quấn quanh Trái Đất,
+ *          đếm số vòng, đàn máy bay giấy bung ra rồi đóng con dấu hộ chiếu.
  * "Nội thành": lùi ra thấy mọi nơi đã đi, đếm km và số chuyến.
  * Mọi hàm chỉ phụ thuộc vào thời gian t (giây, tính từ lúc bắt đầu cái kết).
  */
@@ -11,6 +11,8 @@
   var G = window.Globe, W = G.W, H = G.H, TAU = Math.PI * 2, DEG = Math.PI / 180;
   var FONT = '"Be Vietnam Pro", system-ui, sans-serif';
   var GOLD = '#fcc733';
+  var AURORA = ['#7c5cff', '#22e0c8', '#ffd45c'];   // dải cực quang: tím → ngọc → vàng
+  var STAMP_AT = 0.55;                               // con dấu đóng xuống sau khi quấn xong (giây)
   var CX = W / 2, CY = H * 0.45, R_PX = W * 0.375;   // vị trí & bán kính địa cầu trên khung
   var FAR = G.FOCAL / R_PX * Math.sqrt(1 + Math.pow(R_PX / G.FOCAL, 2)) - 1; // khoảng cách camera cho đúng bán kính đó
   var RING = 1.13;                                   // bán kính vòng quấn
@@ -30,10 +32,10 @@
 
   // info: { local, km, laps, trips, codes, flags, badge, footer, home, legs, places, fit }
   function plan(info) {
-    if (info.local) return { burst: 2.0, end: 4.8 };
+    if (info.local) return { burst: 2.0, end: 5.2 };
     var turns = clamp(Math.ceil(info.laps - 0.03), 1, 8);
     var burst = WRAP + 2.25 + 0.35 * (turns - 1);
-    return { turns: turns, burst: burst, end: burst + 2.7 };
+    return { turns: turns, burst: burst, end: burst + 3.2 };
   }
 
   function camera(t, info, from) {
@@ -80,49 +82,39 @@
     if (s.length < 0.01) return;
     var n = Math.max(8, Math.round(s.length / TAU * 110)), pts = [];
     for (var i = 0; i <= n; i++) pts.push(ringPoint(s.ball - s.length * (1 - i / n), s.total));
-    [[30, 0.14], [18, 0.2], [7, 1]].forEach(function (w) {
-      var l = G.makeLine(pts, w[1] === 1 ? '#ffffff' : '#bfe2ff', w[0]);
+    // Ba lớp chồng nhau: quầng rộng, quầng hẹp, lõi sáng
+    [[60, 0.5, AURORA], [28, 0.7, AURORA], [9, 1, AURORA], [3, 0.95, '#ffffff']].forEach(function (w) {
+      var l = G.makeLine(pts, w[2], w[0]);
       l.material.uniforms.opacity.value = w[1];
+      l.material.uniforms.soft.value = w[0] > 20 ? 1 : 0;
       trail.push(G.addLine(l));
     });
   }
 
-  /* ========== Cuộn len ========== */
-
-  var yarn = null;
-  function yarnSprite() {
-    if (yarn) return yarn;
-    yarn = document.createElement('canvas'); yarn.width = yarn.height = 220;
-    var c = yarn.getContext('2d'), r = seeded(11);
-    c.translate(110, 110);
-    c.beginPath(); c.arc(0, 0, 104, 0, TAU); c.clip();
-    c.fillStyle = '#eef3f8'; c.fillRect(-110, -110, 220, 220);
-    for (var i = 0; i < 70; i++) { // các vòng sợi đan nhau
-      c.save(); c.rotate(r() * TAU); c.scale(1, 0.1 + r() * 0.9);
-      c.beginPath(); c.arc(0, 0, 102 - r() * 40, 0, TAU);
-      c.strokeStyle = i % 2 ? '#ffffff' : '#d3dce6'; c.lineWidth = 1.6; c.stroke(); c.restore();
-    }
-    for (i = 0; i < 62; i++) { // khe hở tối giữa các sợi
-      var q = Math.sqrt(r()) * 92, w = r() * TAU, l = 3 + r() * 8;
-      c.save(); c.translate(Math.cos(w) * q, Math.sin(w) * q); c.rotate(r() * TAU);
-      c.beginPath(); c.moveTo(-l, 0); c.lineTo(r() * 3, -1.5 - r() * 3.5); c.lineTo(l, r() * 2); c.lineTo(0, 1 + r() * 3); c.closePath();
-      c.fillStyle = r() < 0.5 ? '#241f2b' : '#4b3a44'; c.fill(); c.restore();
-    }
-    return yarn;
-  }
+  /* ========== Quả cầu ánh sáng ========== */
 
   function drawBall(ctx, x, y, r, spin) {
     if (r < 1) return;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(spin);
-    ctx.shadowColor = 'rgba(190,225,255,.55)'; ctx.shadowBlur = 14;
-    ctx.drawImage(yarnSprite(), -r * 1.06, -r * 1.06, r * 2.12, r * 2.12);
+    ctx.save(); ctx.translate(x, y);
+    var halo = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 2.6);
+    halo.addColorStop(0, 'rgba(120,255,235,.75)'); halo.addColorStop(0.35, 'rgba(90,160,255,.32)'); halo.addColorStop(1, 'rgba(124,92,255,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, r * 2.6, 0, TAU); ctx.fill();
+    var core = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r);
+    core.addColorStop(0, '#ffffff'); core.addColorStop(0.45, '#c9fff4'); core.addColorStop(1, '#5a7dff');
+    ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+    // Các quỹ đạo sợi sáng quay quanh lõi
+    for (var i = 0; i < 6; i++) {
+      ctx.save(); ctx.rotate(spin * (i % 2 ? 0.7 : -0.5) + i * 1.05); ctx.scale(1, 0.22 + 0.12 * i);
+      ctx.beginPath(); ctx.arc(0, 0, r * (1.02 + 0.05 * i), 0, TAU);
+      ctx.strokeStyle = [AURORA[0], '#ffffff', AURORA[1], '#ffffff', AURORA[2], '#ff8ad8'][i]; ctx.globalAlpha = 0.85; ctx.lineWidth = 2.2; ctx.stroke(); ctx.restore();
+    }
     ctx.restore();
   }
 
-  // Các đường đã đi bung lên, vòng qua rồi chui vào cuộn len
+  // Các đường đã đi bung lên, vòng qua rồi chui vào quả cầu ánh sáng
   function drawStrands(ctx, t, info, ball) {
     var n = clamp(info.legs.length * 2, 8, 16);
-    ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; ctx.shadowColor = 'rgba(190,225,255,.6)'; ctx.shadowBlur = 6;
+    ctx.save(); ctx.lineCap = 'round'; ctx.shadowBlur = 12;
     for (var i = 0; i < n; i++) {
       var leg = info.legs[i % info.legs.length], end = (i / info.legs.length | 0) % 2 ? leg.b : leg.a;
       var start = 0.7 + 0.55 * i / n, u1 = easeOut(ramp(t, start, start + 0.32)), u0 = ease(ramp(t, start + 0.22, start + 0.52));
@@ -130,7 +122,8 @@
       var p = G.project(end.v), a = p.hidden ? { x: CX + R_PX * 0.6, y: CY } : p;
       var up = R_PX * (0.62 + 0.25 * ((i * 7) % n) / n);
       var c1 = { x: a.x - R_PX * 0.35, y: a.y - up }, c2 = { x: ball.x + R_PX * (0.05 + 0.3 * ((i * 5) % n) / n), y: ball.y - R_PX * 1.15 };
-      ctx.lineWidth = 3.5 + (i % 3); ctx.beginPath();
+      ctx.strokeStyle = ['#ffffff', AURORA[1], '#ffffff', AURORA[2], '#b9a8ff'][i % 5]; ctx.shadowColor = AURORA[i % 3];
+      ctx.lineWidth = 3 + (i % 3); ctx.beginPath();
       for (var k = 0; k <= 26; k++) {
         var u = u0 + (u1 - u0) * k / 26, v = 1 - u;
         var x = v * v * v * a.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u * u * u * ball.x;
@@ -153,18 +146,29 @@
   function drawBurst(ctx, t, x, y, r) {
     if (t < 0 || t > 0.9) return;
     var k = easeOut(t / 0.75);
-    ringStroke(ctx, x, y, r * (1.05 + 1.05 * k), '#ff7ac8', 1 - ramp(t, 0.1, 0.6), 4);
-    ringStroke(ctx, x, y, r * (0.95 + 0.95 * easeOut((t - 0.06) / 0.75)), '#ffe04a', t > 0.06 ? 1 - ramp(t, 0.2, 0.8) : 0, 4);
-    var rnd = seeded(42), colors = ['#fff', '#ffd9ef', '#ffe89a', '#a9e4ff', '#ff9ad5'];
-    ctx.save(); ctx.lineWidth = 2.4;
-    for (var i = 0; i < 110; i++) {
-      var a = rnd() * TAU, v = 0.75 + rnd() * 0.6, len = 8 + rnd() * 22, d = r * (0.95 + v * k * 0.75);
-      ctx.globalAlpha = (0.55 + rnd() * 0.45) * (1 - ramp(t, 0.15, 0.85));
-      ctx.strokeStyle = colors[i % 5];
-      ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-      ctx.lineTo(x + Math.cos(a) * (d + len), y + Math.sin(a) * (d + len)); ctx.stroke();
+    ringStroke(ctx, x, y, r * (1.05 + 1.05 * k), AURORA[1], 1 - ramp(t, 0.1, 0.6), 4);
+    ringStroke(ctx, x, y, r * (0.95 + 0.95 * easeOut((t - 0.06) / 0.75)), AURORA[0], t > 0.06 ? 1 - ramp(t, 0.2, 0.8) : 0, 4);
+  }
+
+  // Đàn máy bay giấy bung ra từ mép địa cầu rồi lượn xuống
+  function drawPaperPlanes(ctx, t, x, y, r) {
+    if (t < 0 || t > 2.4) return;
+    var rnd = seeded(42), colors = ['#ffffff', '#ffe9a8', '#a9f5ea', '#cbbdff', '#ffc4e6'];
+    for (var i = 0; i < 34; i++) {
+      var a0 = i / 34 * TAU + rnd() * 0.3, v = 0.5 + rnd() * 0.9, curl = (rnd() - 0.5) * 1.6, size = 9 + rnd() * 12;
+      var at = function (q) {
+        var k = easeOut(q / 1.5), a = a0 + curl * k, d = r * (0.98 + v * k);
+        return { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d + 90 * q * q * 0.35 };
+      };
+      var p = at(t), n = at(t + 0.03), al = ramp(t, 0, 0.08) * (1 - ramp(t, 1.2 + v * 0.5, 1.6 + v * 0.5));
+      if (al <= 0) continue;
+      ctx.save(); ctx.globalAlpha = al; ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(n.y - p.y, n.x - p.x));
+      ctx.scale(size / 10, size / 10 * (0.75 + 0.25 * Math.sin(t * 9 + i)));
+      ctx.fillStyle = colors[i % 5]; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-9, -9); ctx.lineTo(-4, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(20,30,60,.35)'; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-4, 0); ctx.lineTo(-6, 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = colors[i % 5]; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-6, 4); ctx.lineTo(-9, 9); ctx.closePath(); ctx.fill();
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   /* ========== Chữ ========== */
@@ -188,21 +192,50 @@
     ctx.restore();
   }
 
-  function badge(ctx, str, y, t) {
-    if (t <= 0 || !str) return;
-    ctx.save(); ctx.translate(CX, y); ctx.rotate(-1.6 * DEG); ctx.scale(pop(t), pop(t)); ctx.globalAlpha = ramp(t, 0, 0.12);
-    ctx.font = '700 30px ' + FONT;
-    var w = Math.min(W - 60, ctx.measureText(str).width + 44);
-    ctx.fillStyle = '#f3cf46'; ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(-w / 2, -28, w, 56, 13); else ctx.rect(-w / 2, -28, w, 56);
-    ctx.fill();
-    ctx.fillStyle = '#17181c'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(str, 0, 2, w - 24);
-    ctx.restore();
+  // Con dấu hộ chiếu: rơi từ to về đúng cỡ, chạm giấy thì nảy nhẹ. Vẽ ra canvas riêng để đục vết mực loang
+  var stampCache = { key: '', img: null };
+  function stampImage(main, sub) {
+    var key = main + '|' + sub;
+    if (stampCache.key === key) return stampCache.img;
+    var img = document.createElement('canvas'), c = img.getContext('2d'), ink = '#ff6a5c';
+    c.font = '800 40px ' + FONT;
+    var w = Math.min(600, Math.max(300, c.measureText(main).width + 92)), h = 128;
+    img.width = w + 20; img.height = h + 20;
+    c.translate(img.width / 2, img.height / 2);
+    c.fillStyle = 'rgba(12,10,18,.72)'; c.fillRect(-w / 2, -h / 2, w, h);
+    c.strokeStyle = c.fillStyle = ink; c.lineJoin = 'round';
+    c.lineWidth = 6; c.strokeRect(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8);
+    c.lineWidth = 2; c.strokeRect(-w / 2 + 14, -h / 2 + 14, w - 28, h - 28);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '800 40px ' + FONT; c.fillText(main, 0, -12, w - 56);
+    c.font = '700 19px ' + FONT; c.fillText(sub, 0, 28, w - 56);
+    var rnd = seeded(77); // vết mực không đều
+    c.globalCompositeOperation = 'destination-out';
+    for (var i = 0; i < 230; i++) {
+      c.globalAlpha = 0.25 + rnd() * 0.5; c.beginPath();
+      c.arc((rnd() - 0.5) * w, (rnd() - 0.5) * h, 0.6 + rnd() * 1.9, 0, TAU); c.fill();
+    }
+    stampCache = { key: key, img: img };
+    return img;
   }
 
-  function summary(ctx, t, info, burst) { // phần chữ chung sau pháo hoa
-    badge(ctx, info.badge, H * 0.836, t - burst - 0.4);
-    text(ctx, info.footer, H * 0.884, 21, '#e4e4e4', ramp(t, burst + 0.6, burst + 0.85), 1, 600);
+  function drawStamp(ctx, main, sub, y, t) {
+    if (t <= -0.16 || !main) return;
+    var fall = ramp(t, -0.16, 0), scale = t < 0 ? 2.6 - 1.6 * fall * fall : 1 - 0.05 * Math.exp(-t * 14) * Math.cos(t * 30);
+    var img = stampImage(main.toLocaleUpperCase(), sub);
+    ctx.save(); ctx.translate(CX, y); ctx.rotate(-5 * DEG); ctx.scale(scale, scale); ctx.globalAlpha = t < 0 ? fall : 1;
+    ctx.drawImage(img, -img.width / 2, -img.height / 2); ctx.restore();
+  }
+
+  // Độ lệch khung hình (px) ngay sau khi con dấu chạm xuống
+  function shake(t, info) {
+    var q = t - plan(info).burst - STAMP_AT;
+    return q < 0 || q > 0.3 || !info.badge ? 0 : 9 * Math.exp(-q * 13) * Math.cos(q * 70);
+  }
+
+  function summary(ctx, t, info, burst) { // phần chữ chung sau khi quấn xong
+    drawStamp(ctx, info.badge, info.stampSub, H * 0.865, t - burst - STAMP_AT);
+    text(ctx, info.footer, H * 0.95, 20, '#cfd3da', ramp(t, burst + 0.85, burst + 1.1), 1, 600);
   }
 
   /* ========== Vẽ cái kết ========== */
@@ -213,7 +246,7 @@
 
   function drawGlobe(ctx, t, info) {
     var T = window.t, p = plan(info), s = wrapState(t, info), after = t - p.burst;
-    var full = 0.075 * W * clamp(0.75 + info.laps * 0.2, 0.8, 1.15); // đi càng xa cuộn len càng to
+    var full = 0.075 * W * clamp(0.75 + info.laps * 0.2, 0.8, 1.15); // đi càng xa quả cầu càng to
     var grow = easeOut(ramp(t, 0.92, 1.65));
     if (t > 0.65 && t < p.burst) {
       var q = G.project(ringPoint(s.ball, s.total)), behind = Math.cos(s.ball) < 0;
@@ -228,6 +261,7 @@
       ctx.save(); if (back) outsideGlobe(ctx); ctx.drawImage(img, 0, 0); ctx.restore();
     }
     drawBurst(ctx, after, CX, CY, R_PX);
+    drawPaperPlanes(ctx, after, CX, CY, R_PX);
 
     text(ctx, num(Math.round(info.km * ease(ramp(t, 0.9, 1.7)))) + ' km', H * 0.125, 78, '#e6e6e6', ramp(t, 0.6, 0.82), t > 1.7 ? pop(t - 1.7) : 1);
     var laps = info.laps * s.e;
@@ -250,6 +284,7 @@
       var q = G.project(pl.v), age = after - 0.05 * (i % 6), r = 30 + 200 * easeOut(age / 0.8);
       if (age > 0 && !q.hidden) ringStroke(ctx, q.x, q.y, r, i % 2 ? '#ffe04a' : '#ffc1ea', 1 - ramp(age, 0.15, 0.8), 3.5);
     });
+    drawPaperPlanes(ctx, after, CX, CY, R_PX * 0.5);
     text(ctx, num(Math.round(info.km * k)) + ' km', H * 0.113, 78, '#fff', a, after >= 0 ? pop(after) : 1);
     var vn = info.km / 1700; // chiều dài Việt Nam tính theo đường chim bay, khoảng 1.700 km
     if (vn >= 0.1) text(ctx, T('km_comparison', { n: num(vn, 1) }), H * 0.168, 29, '#fff', ramp(after, 0.2, 0.42), 1, 700);
@@ -259,7 +294,7 @@
   }
 
   window.Ending = {
-    plan: plan, camera: camera, updateTrail: updateTrail, FAR: FAR,
+    plan: plan, camera: camera, updateTrail: updateTrail, shake: shake, FAR: FAR,
     draw: function (ctx, t, info) { (info.local ? drawLocal : drawGlobe)(ctx, t, info); },
     text: text, pop: pop
   };

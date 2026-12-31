@@ -436,6 +436,7 @@
         endBadge: document.querySelector('input[name="end-badge"]:checked').value,
         customEndText: $('custom-end-text').value,
         extras: $('show-extras').checked,
+        year: $('year-input').value || 2026,
         introMedia: state.introMediaFiles
       }, function (p) { showProgress(p, t('status_loading_map')); });
       showProgress(null);
@@ -463,7 +464,10 @@
   }
 
   function updateDuration() {
-    $('video-duration').textContent = t('video_duration', { s: Math.round(AnimationEngine.getDuration()) });
+    var d = AnimationEngine.debug();
+    if (!d.legs) return; // chọn độ dài trước khi dựng
+    $('video-duration').textContent = t('video_duration', { s: Math.round(d.total) })
+      + (d.legs.length < d.all.length ? ' · ' + t('video_highlights', { n: d.legs.length, all: d.all.length }) : '');
   }
 
   function backToForm() {
@@ -563,6 +567,7 @@
     $('custom-sec').value = preset ? '' : sec;
     AnimationEngine.setDuration(sec);
     if ($('btn-play').disabled) return; // chưa dựng xong: áp dụng khi dựng
+    showProgress(null); // ẩn dòng "Xong!" của lần xuất trước vì độ dài đã đổi
     updateDuration();
     AnimationEngine.play();
   }

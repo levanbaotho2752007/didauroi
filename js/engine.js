@@ -12,7 +12,8 @@
   // Mỗi chuyến trong phố một màu để các đường sát nhau vẫn phân biệt được
   var CITY_COLORS = ['#ff9a3d', '#5cc8ff', '#ff6fae', '#8be28b', '#b79bff', '#ffd84d'];
 
-  var cfg, stops, legs, media, track, total, tStart, tEnd, endRate, target = 0, info, flags = {}, ctx;
+  // allLegs: mọi chặng; legs: các chặng được chiếu (rút gọn khi clip ngắn)
+  var cfg, stops, allLegs, legs, media, track, total, tStart, tEnd, endRate, target = 0, info, flags = {}, ctx;
 
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function ease(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
@@ -152,7 +153,29 @@
 
   /* ========== Lịch thời gian ========== */
 
+  var MIN_LEG = 0.62; // giây; chiếu nhanh hơn mức này thì mắt không theo kịp
+
+  // Clip ngắn mà nhiều chặng: giữ chặng đáng xem nhất (nước mới, nơi mới, có tên, đường dài)
+  function pickLegs(count) {
+    if (allLegs.length <= count) return allLegs;
+    var seen = {}, codes = {};
+    codes[stops[0].code] = 1;
+    var ranked = allLegs.map(function (l, i) {
+      // Vùng khoảng 50 km: vùng mới được cộng điểm, càng lặp lại càng bị trừ
+      var area = Math.round(l.b.lat * 2) + ',' + Math.round(l.b.lng * 2), again = seen[area] || 0;
+      var score = Math.log(1 + l.km) / 3 + (codes[l.b.code] ? 0 : 10) + (again ? -0.8 * again : 4) + (l.b.name ? 1.5 : 0);
+      codes[l.b.code] = 1; seen[area] = again + 1;
+      return { l: l, score: i === allLegs.length - 1 ? 99 : score }; // chặng cuối nối vào cái kết
+    });
+    ranked.sort(function (x, y) { return y.score - x.score || x.l.n - y.l.n; });
+    return ranked.slice(0, count).map(function (r) { return r.l; }).sort(function (x, y) { return x.n - y.n; });
+  }
+
   function schedule() {
+    var ending = END.plan(info).end, room = target ? target - tStart : 0;
+    endRate = target && room - ending < allLegs.length * 0.9 ? 1 / 0.75 : 1;
+    room -= ending / endRate;
+    legs = target ? pickLegs(Math.max(2, Math.floor(room / MIN_LEG))) : allLegs;
     var nominal = 0;
     legs.forEach(function (l, i) {
       var firstAbroad = l.b.code !== l.a.code && l.b.code !== stops[0].code, next = legs[i + 1];
@@ -163,15 +186,8 @@
       l.title = cfg.mode !== 'noithanh' && (firstAbroad || (l.a.code === l.b.code && !legs.slice(0, i).some(function (q) { return q.a.code === q.b.code; })));
       nominal += l.fly + l.dwell;
     });
-    var ending = END.plan(info).end, k;
-    if (target) { // người dùng chọn thời lượng: co giãn phần đi, phần kết co tối đa còn 70%
-      var left = target - tStart - ending;
-      endRate = left < nominal * 0.5 ? 1 / 0.7 : 1;
-      k = Math.max(0.3, (target - tStart - ending / endRate) / nominal);
-    } else {
-      endRate = 1;
-      k = clamp(45 / nominal, 1, 2.3); // ít chặng thì đi chậm lại, nhiều chặng thì giữ nhịp nhanh
-    }
+    // Người dùng chọn thời lượng thì co giãn cho vừa khít; tự động thì ít chặng đi chậm, nhiều chặng đi nhanh
+    var k = target ? Math.max(1.2, room) / nominal : clamp(45 / nominal, 1, 2.3);
     var t = tStart;
     legs.forEach(function (l) { l.t0 = t; l.t1 = t += l.fly * k; l.t2 = t += l.dwell * k; });
     tEnd = t;
@@ -268,10 +284,11 @@
     var local = cfg.mode === 'noithanh', T = window.t;
     var auto = local ? (home.name ? T('badge_local', { name: home.name }) : '') : fav ? T('badge_regular', { name: fav.name }) : '';
     return {
-      local: local, home: home, legs: legs, places: places, codes: codes, flags: flags,
-      km: cfg.totalDistanceKm, laps: cfg.totalDistanceKm / 40075, trips: legs.length,
-      detail: T('end_detail', { trips: legs.length, countries: codes.length }),
+      local: local, home: home, legs: allLegs, places: places, codes: codes, flags: flags,
+      km: cfg.totalDistanceKm, laps: cfg.totalDistanceKm / 40075, trips: allLegs.length,
+      detail: T('end_detail', { trips: allLegs.length, countries: codes.length }),
       badge: (cfg.endBadge !== 'stats' && cfg.customEndText) || (cfg.endBadge !== 'custom' ? auto : ''),
+      stampSub: T('stamp_sub', { year: cfg.year, km: Math.round(cfg.totalDistanceKm).toLocaleString(window.currentLang === 'en' ? 'en-US' : 'vi-VN') }),
       footer: cfg.closingText || T('end_footer'),
       fit: local ? localFit(places) : null
     };
@@ -319,16 +336,18 @@
     }
 
     var lanes = {};
-    legs = [];
+    allLegs = [];
     for (var i = 0; i + 1 < stops.length; i++) {
       if (stops[i].id === stops[i + 1].id) continue;
       var pair = [stops[i].id, stops[i + 1].id].sort().join('|');
       lanes[pair] = lanes[pair] === undefined ? 0 : lanes[pair] + 1;
-      legs.push(buildLeg(stops[i], stops[i + 1], i, lanes[pair]));
+      var leg = buildLeg(stops[i], stops[i + 1], i, lanes[pair]);
+      leg.n = allLegs.length;
+      allLegs.push(leg);
     }
     // Bỏ điểm trùng liên tiếp để chỉ số stops khớp với legs
-    stops = legs.length ? [legs[0].a].concat(legs.map(function (l) { return l.b; })) : stops;
-    if (!legs.length) throw new Error(window.t('err_no_locations'));
+    stops = allLegs.length ? [allLegs[0].a].concat(allLegs.map(function (l) { return l.b; })) : stops;
+    if (!allLegs.length) throw new Error(window.t('err_no_locations'));
 
     info = summarize();
     schedule();
@@ -441,6 +460,12 @@
     ctx.drawImage(m.el, (W - m.w * s) / 2, (H - m.h * s) / 2, m.w * s, m.h * s);
   }
 
+  // Rung khung hình lúc đóng dấu: vẽ lại chính khung đó lệch đi vài pixel
+  function shake(px) {
+    if (!px) return;
+    ctx.drawImage(cfg.canvas, px, -px * 0.7);
+  }
+
   /* ========== Vẽ một khung hình ========== */
 
   function drawFrame(t) {
@@ -455,17 +480,21 @@
     var moving = t >= l.t0 && t < l.t1;
 
     // Đường bay: chặng hiện tại đậm, chặng cũ mảnh và mờ đi; cái kết thì sáng lại tất cả
-    legs.forEach(function (q, j) {
+    var shown = 0;
+    allLegs.forEach(function (q, all) {
+      while (shown < legs.length && legs[shown].n < q.n) shown++;
+      // j: thứ tự chiếu. Chặng bị lược (skip) vẽ lướt lên bản đồ khi chặng được chiếu kế tiếp bắt đầu
+      var j = shown, skip = legs[j] !== q;
       var u = q.line.material.uniforms, on = j <= i && t >= tStart;
       q.line.visible = on;
-      if (q.shadow) q.shadow.visible = on && j === i && out < 0;
+      if (q.shadow) q.shadow.visible = on && !skip && j === i && out < 0;
       if (!on) return;
-      var old = j < i ? ramp(t, legs[j + 1].t0, legs[j + 1].t0 + 0.35) : 0, city = cfg.mode === 'noithanh';
+      var old = skip ? 1 : j < i ? ramp(t, legs[j + 1].t0, legs[j + 1].t0 + 0.35) : 0, city = cfg.mode === 'noithanh';
       u.width.value = 5.5 - (city ? 1 : 2.9) * old;
       u.opacity.value = 1 - (city ? 0.12 : 0.5) * old;
       // Cái kết: đường trên mặt đất biến mất dần khi bị cuộn vào cuộn len
-      if (out > 0 && !info.local) { u.width.value += 1.5; u.opacity.value = Math.max(u.opacity.value, 0.85) * (1 - ramp(out, 0.75 + 0.5 * j / legs.length, 1.05 + 0.5 * j / legs.length)); }
-      u.progress.value = j < i ? 1 : s;
+      if (out > 0 && !info.local) { u.width.value += 1.5; u.opacity.value = Math.max(u.opacity.value, 0.85) * (1 - ramp(out, 0.75 + 0.5 * all / allLegs.length, 1.05 + 0.5 * all / allLegs.length)); }
+      u.progress.value = j < i ? 1 : skip ? ramp(t, l.t0, l.t1) : s;
       if (q.shadow) { q.shadow.material.uniforms.opacity.value = 0.3; q.shadow.material.uniforms.progress.value = s; }
     });
 
@@ -487,7 +516,7 @@
     var showVN = cam.d > 0.16 && out < 0.35;
     if (showVN) ISLANDS.forEach(function (is) { is.dots.forEach(function (p) { dot(G.vec(p[0], p[1]), 2.6 * clamp(0.5 / cam.d, 0.4, 1)); }); });
     if (t >= tStart && (out < 0.7 || info.local)) {
-      stops.slice(0, i + 2).forEach(function (p, j, a) { if (a.findIndex(function (q) { return q.id === p.id; }) === j) dot(p.v, 4.6); });
+      stops.slice(0, l.n + 2).forEach(function (p, j, a) { if (a.findIndex(function (q) { return q.id === p.id; }) === j) dot(p.v, 4.6); });
       pulse(l.b.v, t - l.t1);
       pulse(l.a.v, t - (i ? legs[i - 1].t1 : l.t0));
     }
@@ -563,13 +592,13 @@
       END.text(ctx, mo ? window.t('month_label', { n: mo }) : window.t('branding'), H * 0.161, mo ? 26 : 19, '#fff', 0.9 * fk, 1, 700);
     }
 
-    if (out > 0) END.draw(ctx, out, info);
+    if (out > 0) { END.draw(ctx, out, info); shake(END.shake(out, info)); }
     if (t < tStart) drawPlainTitle(ramp(tStart - t, 0.3, 0.9));
 
     ctx.save();
     ctx.font = '500 ' + 11.5 * K + 'px ' + FONT; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 3;
-    ctx.fillText(window.t(G.usesEsri(cam.d) ? 'credit_esri' : 'credit_nasa'), W / 2, out > 0 ? H * 0.975 : H * 0.785);
+    ctx.fillText(window.t(G.usesEsri(cam.d) ? 'credit_esri' : 'credit_nasa'), W / 2, out > 0 ? H * 0.982 : H * 0.785);
     ctx.restore();
   }
 
@@ -601,7 +630,7 @@
     },
     stop: stop,
     // sec = 0: tự động. Gọi được cả trước lẫn sau khi dựng
-    setDuration: function (sec) { target = sec; if (legs && legs.length && info) { schedule(); buildTrack(); } },
+    setDuration: function (sec) { target = sec; if (track) { schedule(); buildTrack(); } },
     getDuration: function () { return total; },
     // Vẽ khung hình tại giây t của video xuất, chờ đủ ảnh vệ tinh và khung video mở đầu
     renderFrame: async function (t) {
@@ -617,6 +646,6 @@
       if (!m) await G.ensure(cameraAt(clamp(t, 0, total)));
       drawFrame(t);
     },
-    debug: function () { return { total: total, tStart: tStart, tEnd: tEnd, legs: legs }; }
+    debug: function () { return { total: total, tStart: tStart, tEnd: tEnd, legs: legs, all: allLegs }; }
   };
 })();

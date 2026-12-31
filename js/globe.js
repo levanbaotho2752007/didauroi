@@ -174,18 +174,21 @@
     ' a.xy+=vec2(-d.y,d.x)*side*(width+1.)/res*a.w;gl_Position=a;}'
   ].join('\n');
   var LINE_FS = [
-    'uniform vec3 color;uniform float opacity;uniform float progress;uniform float width;varying float vS;varying float vT;varying vec3 vP;',
+    'uniform vec3 color;uniform vec3 c2;uniform vec3 c3;uniform float grad;uniform float soft;uniform float opacity;uniform float progress;uniform float width;varying float vS;varying float vT;varying vec3 vP;',
     'void main(){if(vT>progress)discard;',
     // Khuất sau Trái Đất: tia từ camera tới điểm cắt mặt cầu
     ' vec3 d=vP-cameraPosition;float k=clamp(-dot(cameraPosition,d)/dot(d,d),0.,1.);',
     ' if(k<.9999&&length(cameraPosition+k*d)<.9995)discard;',
     ' float aa=clamp((1.-abs(vS))*(width+1.)*.5,0.,1.);',
-    ' vec3 c=mix(color*.72,color*1.12,smoothstep(1.,.35,abs(vS)));',
+    ' vec3 base=grad>.5?(vT<.5?mix(color,c2,vT*2.):mix(c2,c3,vT*2.-1.)):color;',
+    ' vec3 c=mix(base*.72,base*1.12,smoothstep(1.,.35,abs(vS)));',
+    ' if(soft>.5)aa=pow(1.-abs(vS),2.);', // quầng sáng: mờ dần ra mép
     ' gl_FragColor=vec4(c,opacity*aa);}'
   ].join('\n');
 
-  // pts: Vector3[]; trả về mesh có uniforms width/opacity/progress
+  // pts: Vector3[]; color: một màu, hoặc mảng 3 màu chuyển dần từ đầu tới cuối đường
   function makeLine(pts, color, width) {
+    var grad = Array.isArray(color), cs = grad ? color : [color, color, color];
     var n = pts.length, pos = [], dir = [], side = [], t = [], idx = [], len = [0];
     for (var i = 1; i < n; i++) len.push(len[i - 1] + pts[i].distanceTo(pts[i - 1]));
     for (i = 0; i < n; i++) {
@@ -203,7 +206,7 @@
     g.setIndex(idx);
     var m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: {
-        color: { value: new THREE.Color(color) }, width: { value: width }, opacity: { value: 1 },
+        color: { value: new THREE.Color(cs[0]) }, c2: { value: new THREE.Color(cs[1]) }, c3: { value: new THREE.Color(cs[2]) }, grad: { value: grad ? 1 : 0 }, soft: { value: 0 }, width: { value: width }, opacity: { value: 1 },
         progress: { value: 1 }, res: { value: new THREE.Vector2(W, H) }
       },
       vertexShader: LINE_VS, fragmentShader: LINE_FS,

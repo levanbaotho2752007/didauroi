@@ -140,26 +140,57 @@
         <div id="opening-overlay"></div>
         <div id="location-labels"></div>
         <div id="vehicle-icon">
-          <!-- Máy bay SVG (chặng xa >300km) -->
-          <svg id="vehicle-plane" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" style="display:none">
-            <path d="M24 2 L21 16 L6 22 L6 25 L21 21 L19 38 L14 41 L14 44 L24 41 L34 44 L34 41 L29 38 L27 21 L42 25 L42 22 L27 16 Z" fill="#fff"/>
+          <!-- Máy bay — solid filled silhouette nhìn từ trên, giống video tham khảo -->
+          <svg id="vehicle-plane" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="display:none">
+            <path d="M32 2C31 2 30 3 30 4L30 22L8 30C7 30.4 6 31.2 6 32.2C6 33.4 7 34 8 34L30 30L30 50L22 55C21.2 55.5 21 56.2 21 57C21 58 21.8 58.5 23 58.5L29 56L32 60L35 56L41 58.5C42.2 58.5 43 58 43 57C43 56.2 42.8 55.5 42 55L34 50L34 30L56 34C57 34 58 33.4 58 32.2C58 31.2 57 30.4 56 30L34 22L34 4C34 3 33 2 32 2Z" fill="#fff"/>
           </svg>
-          <!-- Xe máy SVG (chặng gần <100km) -->
-          <svg id="vehicle-moto" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" style="display:none">
-            <circle cx="12" cy="34" r="7" fill="none" stroke="#fff" stroke-width="2.5"/>
-            <circle cx="36" cy="34" r="7" fill="none" stroke="#fff" stroke-width="2.5"/>
-            <path d="M12 34 L18 20 L30 18 L36 34" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
-            <path d="M22 18 L26 10 L30 10" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
-            <circle cx="12" cy="34" r="2" fill="#fff"/>
-            <circle cx="36" cy="34" r="2" fill="#fff"/>
+          <!-- Xe máy — solid filled scooter silhouette -->
+          <svg id="vehicle-moto" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="display:none">
+            <circle cx="16" cy="48" r="10" fill="#fff"/>
+            <circle cx="48" cy="48" r="10" fill="#fff"/>
+            <circle cx="16" cy="48" r="4" fill="#333"/>
+            <circle cx="48" cy="48" r="4" fill="#333"/>
+            <path d="M16 48L22 28L32 24L42 26L48 48" fill="#fff"/>
+            <path d="M22 28L28 16C29 14 31 14 32 14L38 14C40 14 41 16 40 18L36 26" fill="#fff"/>
+            <ellipse cx="32" cy="22" rx="6" ry="3" fill="#fff"/>
           </svg>
-          <!-- Ô tô SVG (chặng trung bình 100-300km) -->
-          <svg id="vehicle-car" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" style="display:none">
-            <path d="M8 28 L12 18 L36 18 L40 28 L42 28 L42 36 L6 36 L6 28 Z" fill="#fff"/>
-            <path d="M14 18 L17 10 L31 10 L34 18" fill="none" stroke="#fff" stroke-width="2"/>
-            <rect x="14" y="11" width="20" height="6" rx="1" fill="rgba(100,180,255,.5)"/>
-            <circle cx="14" cy="36" r="4" fill="#333" stroke="#fff" stroke-width="1.5"/>
-            <circle cx="34" cy="36" r="4" fill="#333" stroke="#fff" stroke-width="1.5"/>
+          <!-- Ô tô — solid filled sedan silhouette nhìn từ trên -->
+          <svg id="vehicle-car" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="display:none">
+            <rect x="18" y="6" width="28" height="52" rx="10" fill="#fff"/>
+            <rect x="20" y="12" width="24" height="14" rx="4" fill="rgba(120,180,255,.5)"/>
+            <rect x="20" y="38" width="24" height="12" rx="4" fill="rgba(120,180,255,.4)"/>
+            <circle cx="22" cy="8" r="3" fill="#ffd700"/>
+            <circle cx="42" cy="8" r="3" fill="#ffd700"/>
+            <circle cx="22" cy="56" r="3" fill="#ff4444"/>
+            <circle cx="42" cy="56" r="3" fill="#ff4444"/>
+          </svg>
+          <!-- Xe đạp — solid filled bicycle silhouette -->
+          <svg id="vehicle-bicycle" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="display:none">
+            <circle cx="16" cy="44" r="12" fill="none" stroke="#fff" stroke-width="4"/>
+            <circle cx="48" cy="44" r="12" fill="none" stroke="#fff" stroke-width="4"/>
+            <path d="M16 44L28 20L40 20L48 44" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M28 20L32 10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+            <line x1="26" y1="10" x2="38" y2="10" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="16" cy="44" r="3" fill="#fff"/>
+            <circle cx="48" cy="44" r="3" fill="#fff"/>
+          </svg>
+          <!-- Tàu hỏa — solid filled train silhouette nhìn từ trên -->
+          <svg id="vehicle-train" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="display:none">
+            <rect x="16" y="4" width="32" height="56" rx="8" fill="#fff"/>
+            <rect x="20" y="8" width="24" height="10" rx="3" fill="rgba(120,180,255,.5)"/>
+            <rect x="22" y="22" width="20" height="4" rx="2" fill="#ddd"/>
+            <rect x="22" y="30" width="20" height="4" rx="2" fill="#ddd"/>
+            <rect x="22" y="38" width="20" height="4" rx="2" fill="#ddd"/>
+            <circle cx="24" cy="52" r="4" fill="#333"/>
+            <circle cx="40" cy="52" r="4" fill="#333"/>
+            <path d="M28 4L28 0M36 4L36 0" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+          <!-- Thuyền — solid filled boat silhouette -->
+          <svg id="vehicle-boat" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="display:none">
+            <path d="M8 40L16 52L48 52L56 40L50 24L32 18L14 24Z" fill="#fff"/>
+            <rect x="29" y="8" width="6" height="22" rx="2" fill="#fff"/>
+            <path d="M35 12L52 28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+            <path d="M4 56Q16 48 32 56Q48 48 60 56" fill="none" stroke="rgba(120,180,255,.6)" stroke-width="3"/>
           </svg>
         </div>
         <div id="closing-overlay"></div>
@@ -188,11 +219,11 @@
 
   <canvas id="record-canvas" width="720" height="1280" hidden></canvas>
 
-  <script src="js/i18n.js?v=10"></script>
-  <script src="js/import.js?v=10"></script>
-  <script src="js/map.js?v=10"></script>
-  <script src="js/animation.js?v=10"></script>
-  <script src="js/video.js?v=10"></script>
-  <script src="js/app.js?v=10"></script>
+  <script src="js/i18n.js?v=11"></script>
+  <script src="js/import.js?v=11"></script>
+  <script src="js/map.js?v=11"></script>
+  <script src="js/animation.js?v=11"></script>
+  <script src="js/video.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 </html>

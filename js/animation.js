@@ -196,24 +196,56 @@
     return 0;
   }
 
-  // --- Chọn vehicle phù hợp dựa trên khoảng cách ---
-  // <100km: xe máy, 100-300km: ô tô, >300km: máy bay
+  // --- Danh sách tất cả vehicle types ---
+  var VEHICLE_TYPES = ['plane', 'moto', 'car', 'bicycle', 'train', 'boat'];
+
+  // --- Chọn vehicle phù hợp dựa trên khoảng cách (auto mode) ---
+  // <30km: xe đạp, <100km: xe máy, 100-300km: ô tô, >300km: máy bay
   function selectVehicle(mode, segmentDistKm) {
     if (mode === 'dixa' && segmentDistKm > 300) return 'plane';
+    if (segmentDistKm < 30) return 'bicycle';
     if (segmentDistKm < 100) return 'moto';
     return 'car';
   }
 
   function showVehicleType(type) {
-    var ids = ['vehicle-plane', 'vehicle-moto', 'vehicle-car'];
-    var target = 'vehicle-' + type;
-    for (var i = 0; i < ids.length; i++) {
-      var el = $(ids[i]);
+    for (var i = 0; i < VEHICLE_TYPES.length; i++) {
+      var id = 'vehicle-' + VEHICLE_TYPES[i];
+      var el = $(id);
       if (!el) continue;
-      var show = (ids[i] === target);
+      var show = (id === 'vehicle-' + type);
       el.style.display = show ? 'block' : 'none';
       el.setAttribute('class', show ? 'active' : '');
     }
+  }
+
+  // --- Great-circle arc interpolation ---
+  // Tạo N điểm trung gian trên đường great-circle giữa 2 điểm (curved arc trên globe)
+  function greatCircleArc(lng1, lat1, lng2, lat2, numPoints) {
+    numPoints = numPoints || 50;
+    var toRad = Math.PI / 180;
+    var toDeg = 180 / Math.PI;
+    var phi1 = lat1 * toRad, lam1 = lng1 * toRad;
+    var phi2 = lat2 * toRad, lam2 = lng2 * toRad;
+    // Angular distance (Haversine formula)
+    var dPhi = phi2 - phi1, dLam = lam2 - lam1;
+    var a = Math.sin(dPhi / 2) * Math.sin(dPhi / 2)
+      + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLam / 2) * Math.sin(dLam / 2);
+    var d = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    if (d < 1e-10) return [[lng1, lat1], [lng2, lat2]]; // điểm trùng
+    var points = [];
+    for (var i = 0; i <= numPoints; i++) {
+      var f = i / numPoints;
+      var A = Math.sin((1 - f) * d) / Math.sin(d);
+      var B = Math.sin(f * d) / Math.sin(d);
+      var x = A * Math.cos(phi1) * Math.cos(lam1) + B * Math.cos(phi2) * Math.cos(lam2);
+      var y = A * Math.cos(phi1) * Math.sin(lam1) + B * Math.cos(phi2) * Math.sin(lam2);
+      var z = A * Math.sin(phi1) + B * Math.sin(phi2);
+      var lat = Math.atan2(z, Math.sqrt(x * x + y * y)) * toDeg;
+      var lng = Math.atan2(y, x) * toDeg;
+      points.push([lng, lat]);
+    }
+    return points;
   }
 
   // --- Cleanup ---
@@ -368,14 +400,25 @@
         update: function (p) {
           var routeProgress = easeInOut(p);
 
+          // Tính segment hiện tại (dùng cho vehicleMap + route fading)
+          var currentSeg = 0;
+          for (var cs = segmentStarts.length - 1; cs >= 0; cs--) {
+            if (routeProgress >= segmentStarts[cs]) { currentSeg = cs; break; }
+          }
+
           // Vẽ route
           if (ME && ME.drawRouteProgress) {
             ME.drawRouteProgress(coords, routeProgress, cfg.routeColor || '#fff');
           }
 
-          // Chọn loại vehicle trước khi hiển thị
-          var avgSegKm = (cfg.totalDistanceKm || 0) / Math.max(1, (cfg.locations || []).length - 1);
-          var vType = selectVehicle(cfg.mode, avgSegKm);
+          // Chọn loại vehicle — ưu tiên vehicleMap từ transport picker
+          var vType;
+          if (cfg.vehicleMap && cfg.vehicleMap[currentSeg] !== undefined) {
+            vType = cfg.vehicleMap[currentSeg];
+          } else {
+            var avgSegKm = (cfg.totalDistanceKm || 0) / Math.max(1, (cfg.locations || []).length - 1);
+            vType = selectVehicle(cfg.mode, avgSegKm);
+          }
           showVehicleType(vType);
 
           // Di chuyển vehicle theo route
@@ -395,11 +438,7 @@
 
           // Route fading — khi vehicle quay lại gần origin, fade đoạn cũ
           if (ME && ME.fadeCurrentRoute && segmentStarts.length > 1) {
-            // Tìm segment hiện tại
-            var currentSeg = 0;
-            for (var fs = segmentStarts.length - 1; fs >= 0; fs--) {
-              if (routeProgress >= segmentStarts[fs]) { currentSeg = fs; break; }
-            }
+            // currentSeg đã tính ở trên
             // Nếu vehicle đã qua location 0 lần 2+ (quay lại origin)
             // thì fade route trước segment hiện tại
             if (currentSeg > lastFadeProgress && currentSeg > 0) {
@@ -452,15 +491,32 @@
             setOpacity(monthEl, 1);
           }
 
-          // Camera follow — bám sát vehicle bằng easeTo
+          // Camera follow — bám sát vehicle, xoay bearing theo hướng đường
           var currentTime = start + p * (end - start);
-          // Zoom gần hơn: dixa=11, bình thường=13 để thấy rõ đường
+          // Zoom gần hơn: dixa=11, bình thường=13
           var cameraZoom = cfg.mode === 'dixa' ? 11 : 13;
-          // Throttle 0.1s + duration 300ms → camera bám rất sát vehicle
-          if (ME && ME.getMap && currentTime - lastCameraTime > 0.1) {
+          // Throttle 0.08s + duration 250ms → camera bám rất sát và mượt
+          if (ME && ME.getMap && currentTime - lastCameraTime > 0.08) {
             var m = ME.getMap();
             if (m) {
-              m.easeTo({ center: [pos[0], pos[1]], zoom: cameraZoom, duration: 300 });
+              // Tính bearing (hướng di chuyển) từ điểm trước → điểm hiện tại
+              var bearing = 0;
+              if (idx > 0) {
+                var prevPt = coords[idx - 1];
+                var dLng = (pos[0] - prevPt[0]) * Math.PI / 180;
+                var lat1r = prevPt[1] * Math.PI / 180;
+                var lat2r = pos[1] * Math.PI / 180;
+                var y = Math.sin(dLng) * Math.cos(lat2r);
+                var x = Math.cos(lat1r) * Math.sin(lat2r) - Math.sin(lat1r) * Math.cos(lat2r) * Math.cos(dLng);
+                bearing = Math.atan2(y, x) * 180 / Math.PI;
+              }
+              m.easeTo({
+                center: [pos[0], pos[1]],
+                zoom: cameraZoom,
+                bearing: bearing,
+                pitch: 45,  // Nghiêng nhẹ giống video tham khảo
+                duration: 250
+              });
             }
             lastCameraTime = currentTime;
             repositionLabels();
@@ -644,14 +700,17 @@
                 var features = [];
                 var dotFeatures = [];
                 for (var k = 0; k < nShow && k < dests.length; k++) {
+                  // Great-circle arc thay vì đường thẳng — curved tự nhiên trên globe
+                  var arcCoords = greatCircleArc(
+                    homeLoc.lng, homeLoc.lat,
+                    dests[k].lng, dests[k].lat,
+                    60  // 60 điểm trung gian cho đường cong mượt
+                  );
                   features.push({
                     type: 'Feature',
                     geometry: {
                       type: 'LineString',
-                      coordinates: [
-                        [homeLoc.lng, homeLoc.lat],
-                        [dests[k].lng, dests[k].lat]
-                      ]
+                      coordinates: arcCoords
                     }
                   });
                   dotFeatures.push({

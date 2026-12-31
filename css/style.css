@@ -273,10 +273,11 @@ input[type=file]::file-selector-button {
 
 #vehicle-icon {
   position: absolute; z-index: 10;
-  width: 12cqw; height: 12cqw;
+  width: 16cqw; height: 16cqw;
   translate: -50% -50%;
   /* rotation set by JS via style.rotate */
-  filter: drop-shadow(0 2px 8px rgba(0,0,0,.7));
+  filter: drop-shadow(0 3px 10px rgba(0,0,0,.8)) drop-shadow(0 0 15px rgba(77,166,255,.35));
+  transition: width .3s, height .3s;
 }
 #vehicle-icon:not([style]) { display: none; }
 #vehicle-icon svg { width: 100%; height: 100%; display: none; }

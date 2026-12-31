@@ -234,11 +234,127 @@
     renderLocationList();
   };
 
+  /* ========== Transport Picker ========== */
+
+  // Tính khoảng cách Haversine giữa 2 điểm (km)
+  function haversineDist(lat1, lng1, lat2, lng2) {
+    var R = 6371;
+    var dLat = (lat2 - lat1) * Math.PI / 180;
+    var dLng = (lng2 - lng1) * Math.PI / 180;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+      + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180)
+        * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  // Tự chọn vehicle mặc định dựa vào khoảng cách
+  function autoVehicle(distKm) {
+    if (distKm > 300) return 'plane';
+    if (distKm < 30) return 'bicycle';
+    if (distKm < 100) return 'moto';
+    return 'car';
+  }
+
+  // Hiện bảng chọn phương tiện cho mỗi chặng
+  function showTransportPicker(allLocations) {
+    return new Promise(function (resolve) {
+      var overlay = document.createElement('div');
+      overlay.id = 'transport-picker-overlay';
+      overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto';
+
+      var panel = document.createElement('div');
+      panel.style.cssText = 'background:#1a1a2e;border-radius:16px;padding:20px;max-width:420px;width:100%;max-height:85vh;overflow-y:auto;color:#fff';
+
+      var title = document.createElement('h3');
+      title.textContent = t('transport_title') || 'Chọn phương tiện mỗi chặng';
+      title.style.cssText = 'margin:0 0 16px;font-size:18px;text-align:center';
+      panel.appendChild(title);
+
+      var ICONS = {
+        plane: '✈️', moto: '🏍️', car: '🚗', bicycle: '🚲', train: '🚂', boat: '⛵'
+      };
+      var LABELS = {
+        plane: 'Máy bay', moto: 'Xe máy', car: 'Ô tô', bicycle: 'Xe đạp', train: 'Tàu hỏa', boat: 'Thuyền'
+      };
+      var TYPES = ['plane', 'car', 'moto', 'bicycle', 'train', 'boat'];
+
+      var segments = [];
+      for (var i = 0; i < allLocations.length - 1; i++) {
+        var from = allLocations[i];
+        var to = allLocations[i + 1];
+        var dist = haversineDist(from.lat, from.lng, to.lat, to.lng);
+        segments.push({ from: from.name, to: to.name, dist: dist, vehicle: autoVehicle(dist) });
+      }
+
+      // Render từng chặng
+      segments.forEach(function (seg, idx) {
+        var row = document.createElement('div');
+        row.style.cssText = 'margin-bottom:12px;padding:10px;background:rgba(255,255,255,.08);border-radius:10px';
+
+        var label = document.createElement('div');
+        label.style.cssText = 'font-size:13px;margin-bottom:8px;color:#ccc';
+        label.textContent = seg.from + ' → ' + seg.to + ' (' + Math.round(seg.dist) + 'km)';
+        row.appendChild(label);
+
+        var btns = document.createElement('div');
+        btns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+
+        TYPES.forEach(function (type) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = ICONS[type] + ' ' + LABELS[type];
+          b.style.cssText = 'padding:6px 10px;border:2px solid transparent;border-radius:8px;background:rgba(255,255,255,.12);color:#fff;font-size:12px;cursor:pointer;transition:all .2s';
+          if (seg.vehicle === type) {
+            b.style.borderColor = '#4da6ff';
+            b.style.background = 'rgba(77,166,255,.25)';
+          }
+          b.addEventListener('click', function () {
+            seg.vehicle = type;
+            // Update UI
+            var allBtns = btns.querySelectorAll('button');
+            for (var bi = 0; bi < allBtns.length; bi++) {
+              allBtns[bi].style.borderColor = 'transparent';
+              allBtns[bi].style.background = 'rgba(255,255,255,.12)';
+            }
+            b.style.borderColor = '#4da6ff';
+            b.style.background = 'rgba(77,166,255,.25)';
+          });
+          btns.appendChild(b);
+        });
+
+        row.appendChild(btns);
+        panel.appendChild(row);
+      });
+
+      // Nút xác nhận
+      var confirmBtn = document.createElement('button');
+      confirmBtn.textContent = t('transport_confirm') || 'Bắt đầu dựng video ▶';
+      confirmBtn.style.cssText = 'display:block;width:100%;padding:14px;margin-top:16px;border:none;border-radius:12px;background:linear-gradient(135deg,#4da6ff,#7c3aed);color:#fff;font-size:16px;font-weight:700;cursor:pointer';
+      confirmBtn.addEventListener('click', function () {
+        var vehicleMap = {};
+        segments.forEach(function (seg, idx) {
+          vehicleMap[idx] = seg.vehicle;
+        });
+        document.body.removeChild(overlay);
+        resolve(vehicleMap);
+      });
+      panel.appendChild(confirmBtn);
+
+      overlay.appendChild(panel);
+      document.body.appendChild(overlay);
+    });
+  }
+
   /* ========== Sinh video ========== */
 
   async function startGeneration() {
     if (!state.home) { alert(t('err_no_home')); return; }
     if (!state.locations.length) { alert(t('err_no_locations')); return; }
+
+    var allLocations = [state.home].concat(state.locations);
+
+    // Hiện transport picker trước — user chọn phương tiện mỗi chặng
+    var vehicleMap = await showTransportPicker(allLocations);
 
     var btn = $('btn-generate');
     var origText = btn ? btn.textContent : '';
@@ -251,7 +367,7 @@
     }, 1000);
 
     // Geocode các điểm chưa có tọa độ
-    var needGeocode = [state.home].concat(state.locations)
+    var needGeocode = allLocations
       .filter(function (loc) { return !loc.lat || !loc.lng; });
 
     if (needGeocode.length) {
@@ -264,8 +380,6 @@
         }
       }
     }
-
-    var allLocations = [state.home].concat(state.locations);
 
     showScreen('preview-screen');
 
@@ -298,7 +412,8 @@
       year: parseInt($('year-input').value) || 2026,
       endBadge: document.querySelector('input[name="end-badge"]:checked').value,
       customEndText: $('custom-end-text').value,
-      introMedia: state.introMediaFiles
+      introMedia: state.introMediaFiles,
+      vehicleMap: vehicleMap  // Bản đồ phương tiện cho mỗi chặng: { segIdx: 'plane'|'car'|... }
     };
 
     AnimationEngine.prepare(config);

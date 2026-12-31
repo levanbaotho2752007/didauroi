@@ -161,6 +161,12 @@
 
     <div class="preview-controls">
       <button type="button" id="btn-play" class="ctrl-btn" onclick="playAnimation()" data-i18n="btn_play">▶ Phát</button>
+      <div class="speed-controls">
+        <button type="button" class="speed-btn" onclick="setPlaySpeed(0.5)">0.5×</button>
+        <button type="button" class="speed-btn active" onclick="setPlaySpeed(1)">1×</button>
+        <button type="button" class="speed-btn" onclick="setPlaySpeed(2)">2×</button>
+        <button type="button" class="speed-btn" onclick="setPlaySpeed(3)">3×</button>
+      </div>
       <button type="button" id="btn-export" class="ctrl-btn primary" onclick="exportVideo()" data-i18n="btn_export">📥 Xuất MP4</button>
     </div>
 
@@ -172,11 +178,11 @@
 
   <canvas id="record-canvas" width="720" height="1280" hidden></canvas>
 
-  <script src="js/i18n.js?v=6"></script>
-  <script src="js/import.js?v=6"></script>
-  <script src="js/map.js?v=6"></script>
-  <script src="js/animation.js?v=6"></script>
-  <script src="js/video.js?v=6"></script>
-  <script src="js/app.js?v=6"></script>
+  <script src="js/i18n.js?v=7"></script>
+  <script src="js/import.js?v=7"></script>
+  <script src="js/map.js?v=7"></script>
+  <script src="js/animation.js?v=7"></script>
+  <script src="js/video.js?v=7"></script>
+  <script src="js/app.js?v=7"></script>
 </body>
 </html>

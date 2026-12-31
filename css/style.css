@@ -335,9 +335,13 @@ input[type=file]::file-selector-button {
   border-radius: 6cqw;
 }
 
-.preview-controls { display: flex; gap: 10px; margin-top: 14px; }
+.preview-controls { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
 .ctrl-btn { flex: 1; padding: 13px; font-weight: 700; }
 .ctrl-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+/* Nút tốc độ phát */
+.speed-controls { display: flex; gap: 4px; align-items: center; order: 3; width: 100%; justify-content: center; margin-top: 2px; }
+.speed-btn { padding: 6px 12px; font-size: 13px; font-weight: 600; background: var(--surface); border: 1px solid var(--border); color: var(--muted); border-radius: 6px; cursor: pointer; }
+.speed-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 .export-progress { margin-top: 14px; text-align: center; font-size: 13px; color: var(--muted); }
 .progress-bar { height: 8px; margin-bottom: 6px; overflow: hidden; background: var(--surface); border-radius: 99px; }

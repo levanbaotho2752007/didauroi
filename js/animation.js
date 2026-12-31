@@ -406,11 +406,13 @@
             }
           }
 
-          // Camera follow (mỗi 2–3s hoặc khi đến location mới)
+          // Camera follow — zoom gần, bám sát route
           var currentTime = start + p * (end - start);
-          var cameraZoom = cfg.mode === 'dixa' ? 5 : 14;
-          if (ME && ME.flyTo && currentTime - lastCameraTime > 2.5) {
-            ME.flyTo(pos[0], pos[1], cameraZoom, { speed: 0.6 });
+          // Zoom gần hơn: dixa=9 (thấy vài tỉnh), noithanh=14 (thấy vài quận)
+          var cameraZoom = cfg.mode === 'dixa' ? 9 : 14;
+          // Follow mỗi 0.8s, speed cao hơn để camera bám kịp
+          if (ME && ME.flyTo && currentTime - lastCameraTime > 0.8) {
+            ME.flyTo(pos[0], pos[1], cameraZoom, { speed: 1.5 });
             lastCameraTime = currentTime;
             repositionLabels();
           }
@@ -666,8 +668,14 @@
     cleanupMediaUrls();
   }
 
+  // --- Tốc độ phát (1 = bình thường) ---
+  var playbackSpeed = 1;
+
   // --- Public API ---
   window.AnimationEngine = {
+
+    setSpeed: function (s) { playbackSpeed = Math.max(0.25, Math.min(4, s)); },
+    getSpeed: function () { return playbackSpeed; },
 
     prepare: function (cfg) {
       config = cfg;
@@ -695,7 +703,8 @@
         if (stopped) return;
         if (paused) return;
         if (!startTime) startTime = timestamp;
-        var elapsed = (timestamp - startTime) / 1000;
+        // Nhân playbackSpeed để tăng/giảm tốc độ phát
+        var elapsed = (timestamp - startTime) / 1000 * playbackSpeed;
         if (elapsed > totalDuration) elapsed = totalDuration;
 
         renderFrameAt(elapsed);
@@ -720,9 +729,8 @@
         resume: function () {
           if (paused) {
             paused = false;
-            // Bù thời gian pause
-            var pauseDur = performance.now() - pausedAt;
-            startTime += pauseDur;
+            // Bù thời gian pause (giữ nguyên vị trí animation)
+            startTime += (performance.now() - pausedAt);
             requestAnimationFrame(tick);
           }
         },

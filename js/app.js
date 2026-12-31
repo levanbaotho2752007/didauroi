@@ -407,6 +407,16 @@
     }
   });
 
+  /* ========== Tốc độ phát ========== */
+  function setPlaySpeed(speed) {
+    if (window.AnimationEngine) window.AnimationEngine.setSpeed(speed);
+    // Highlight nút active
+    var btns = document.querySelectorAll('.speed-btn');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', parseFloat(btns[i].textContent) === speed);
+    }
+  }
+
   /* ========== Export lên window ========== */
 
   window.setMode = setMode;
@@ -417,4 +427,5 @@
   window.playAnimation = playAnimation;
   window.exportVideo = exportVideo;
   window.loadSample = loadSample;
+  window.setPlaySpeed = setPlaySpeed;
 })();

@@ -13,8 +13,36 @@
   const ESRI_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
   const EOX_TILES  = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg';
 
+  // Nhãn địa danh overlay (Carto dark labels — miễn phí, không cần API key)
+  const CARTO_LABELS = 'https://basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}@2x.png';
+
+  // Vector tiles cho biên giới (OpenFreeMap — OpenMapTiles schema, miễn phí)
+  const OFM_TILES = 'https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf';
+  const OFM_GLYPHS = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf';
+
   // OSRM demo server
   const OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving';
+
+  // Dữ liệu các đảo Việt Nam cần đánh dấu trên bản đồ
+  var VN_ISLANDS = {
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [112.0, 16.5] },
+        properties: { name: 'Quần đảo Hoàng Sa\n(Việt Nam)', rank: 1 } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [111.92, 8.63] },
+        properties: { name: 'Quần đảo Trường Sa\n(Việt Nam)', rank: 1 } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [103.96, 10.22] },
+        properties: { name: 'Đảo Phú Quốc', rank: 2 } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [106.6, 8.68] },
+        properties: { name: 'Côn Đảo', rank: 2 } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [109.09, 15.38] },
+        properties: { name: 'Đảo Lý Sơn', rank: 2 } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [107.05, 20.73] },
+        properties: { name: 'Cát Bà', rank: 2 } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [107.73, 20.13] },
+        properties: { name: 'Bạch Long Vĩ', rank: 2 } }
+    ]
+  };
 
   /* ========== Khởi tạo ========== */
 
@@ -26,19 +54,89 @@
       container: 'map',
       style: {
         version: 8,
+        glyphs: OFM_GLYPHS,
         sources: {
           'satellite': {
             type: 'raster',
             tiles: [ESRI_TILES],
             tileSize: 256,
             attribution: '&copy; Esri'
+          },
+          'carto-labels': {
+            type: 'raster',
+            tiles: [CARTO_LABELS],
+            tileSize: 256
+          },
+          'openmaptiles': {
+            type: 'vector',
+            tiles: [OFM_TILES],
+            maxzoom: 14
+          },
+          'vn-islands': {
+            type: 'geojson',
+            data: VN_ISLANDS
           }
         },
-        layers: [{
-          id: 'satellite-layer',
-          type: 'raster',
-          source: 'satellite'
-        }]
+        layers: [
+          // 1. Ảnh vệ tinh nền
+          {
+            id: 'satellite-layer',
+            type: 'raster',
+            source: 'satellite'
+          },
+          // 2. Đường biên giới quốc gia (admin level 2)
+          {
+            id: 'admin-country',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'boundary',
+            filter: ['==', ['get', 'admin_level'], 2],
+            paint: {
+              'line-color': 'rgba(255, 255, 255, 0.6)',
+              'line-width': 1.8,
+              'line-dasharray': [4, 2]
+            }
+          },
+          // 3. Ranh giới tỉnh thành (admin level 4), hiện từ zoom 4
+          {
+            id: 'admin-province',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'boundary',
+            filter: ['==', ['get', 'admin_level'], 4],
+            paint: {
+              'line-color': 'rgba(255, 255, 255, 0.3)',
+              'line-width': 0.8
+            },
+            minzoom: 4
+          },
+          // 4. Nhãn địa danh (Carto labels overlay — tên nước, thành phố, địa danh)
+          {
+            id: 'carto-labels-layer',
+            type: 'raster',
+            source: 'carto-labels',
+            paint: { 'raster-opacity': 0.9 }
+          },
+          // 5. Nhãn đảo Việt Nam — Hoàng Sa, Trường Sa, Phú Quốc...
+          {
+            id: 'vn-islands-label',
+            type: 'symbol',
+            source: 'vn-islands',
+            layout: {
+              'text-field': ['get', 'name'],
+              'text-font': ['Open Sans Regular'],
+              'text-size': ['match', ['get', 'rank'], 1, 13, 11],
+              'text-anchor': 'center',
+              'text-allow-overlap': true
+            },
+            paint: {
+              'text-color': '#ffd700',
+              'text-halo-color': 'rgba(0, 0, 0, 0.85)',
+              'text-halo-width': 2
+            },
+            minzoom: 3
+          }
+        ]
       },
       center: [106.6297, 10.8231], // HCM mặc định
       zoom: isGlobe ? 2 : 12,

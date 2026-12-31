@@ -88,7 +88,7 @@
     input.addEventListener('blur', () => setTimeout(close, 200));
   }
 
-  /* ========== Con đường và những cột mốc ========== */
+  /* ========== Những con dấu ========== */
 
   // Khoảng cách đường chim bay, công thức haversine
   function kmBetween(a, b) {
@@ -106,19 +106,16 @@
     renderPlaces();
   }
 
-  function milestone(place, index) {
+  function stamp(place, index) {
     const row = el('li', 'location-item');
     row.draggable = true;
     row.dataset.idx = index;
 
-    const post = el('span', 'post');
-    post.append(el('span', 'post-cap', 'km'));
-    post.append(el('b', '', state.home ? Math.round(kmBetween(state.home, place)).toLocaleString('vi-VN') : '?'));
-
-    const text = el('span', 'location-text');
-    text.append(el('span', 'location-name', nameOf(place)));
+    const ink = el('div', 'ink');
+    ink.append(el('span', 'location-name', nameOf(place)));
+    if (state.home) ink.append(el('b', '', Math.round(kmBetween(state.home, place)).toLocaleString('vi-VN') + ' km'));
     const note = place.count ? t('visited', { n: place.count }) : place.name ? '' : place.lat.toFixed(3) + ', ' + place.lng.toFixed(3);
-    if (note) text.append(el('small', '', note));
+    if (note) ink.append(el('small', '', note));
 
     const grip = el('span', 'grip');
     grip.setAttribute('aria-hidden', 'true');
@@ -127,7 +124,7 @@
     remove.setAttribute('aria-label', t('remove_place', { name: nameOf(place) }));
     remove.addEventListener('click', () => { state.places.splice(index, 1); renderPlaces(); });
 
-    row.append(post, text, grip, remove);
+    row.append(ink, grip, remove);
     makeDraggable(row, grip, index);
     return row;
   }
@@ -152,17 +149,47 @@
   }
   // HTML5 có sẵn kéo thả, nhưng trên điện thoại thì "có sẵn" nghĩa là "tự làm đi em".
 
-  function renderPlaces() {
-    const list = $('locations-list');
-    list.replaceChildren(...state.places.map(milestone));
-    $('places-count').textContent = state.places.length ? t('places_count', { n: state.places.length }) : '';
+  // Ô trống nét đứt, bấm vào là nhảy lên chỗ nhập
+  function emptySlot() {
+    const slot = el('li', 'next-stamp');
+    const b = el('button', '', t('next_stamp'));
+    b.type = 'button';
+    b.addEventListener('click', () => $('add-location-input').focus());
+    slot.append(b);
+    return slot;
   }
+
+  const PER_PAGE = 8;
+  let page = 0;
+
+  function renderPlaces() {
+    const n = state.places.length, pages = Math.max(1, Math.ceil(n / PER_PAGE));
+    page = Math.max(0, Math.min(page, pages - 1));
+    const first = page * PER_PAGE;
+    const stamps = state.places.slice(first, first + PER_PAGE).map((p, i) => stamp(p, first + i));
+    if (stamps.length < PER_PAGE) stamps.push(emptySlot());
+    $('locations-list').replaceChildren(...stamps);
+    $('places-count').textContent = n ? t('places_count', { n }) : '';
+    $('pager').hidden = pages === 1;
+    $('page-now').textContent = t('page_now', { a: page + 1, b: pages });
+    $('page-prev').disabled = page === 0;
+    $('page-next').disabled = page === pages - 1;
+  }
+
+  function turnPage(by) {
+    page += by;
+    renderPlaces();
+  }
+  // Hộ chiếu thật hết trang phải lên phường xin đổi cuốn. Cuốn này cứ đi thoải mái.
 
   function addPlace(place) {
     state.places.push(place);
     $('add-location-input').value = '';
+    page = Infinity; // lật tới trang cuối, chỗ con dấu mới
     renderPlaces();
-    $('locations-list').lastElementChild.scrollIntoView({ block: 'nearest' });
+    const fresh = [...document.querySelectorAll('.location-item')].pop();
+    fresh.classList.add('fresh');
+    fresh.scrollIntoView({ block: 'nearest' });
   }
 
   async function addTypedPlace() {
@@ -176,7 +203,7 @@
   function setHome(place) {
     state.home = place;
     $('home-input').value = place.name;
-    renderPlaces(); // số km trên cột mốc tính từ nhà
+    renderPlaces(); // số km trên con dấu tính từ nhà
   }
 
   function showIntroFiles(event) {
@@ -336,7 +363,8 @@
   function showDuration() {
     const { total, legs } = AnimationEngine.debug();
     if (!legs) return; // chọn độ dài trước khi dựng
-    $('video-duration').textContent = t('video_duration', { s: Math.round(total), n: legs.length });
+    $('info-legs').textContent = legs.length;
+    $('info-sec').textContent = t('seconds', { s: Math.round(total) });
   }
 
   // Mỗi loại xe có trong lộ trình một hàng: hình xe, nút bớt, hệ số, nút thêm
@@ -382,16 +410,19 @@
     if (!vehicles) return;
 
     showScreen('preview-screen');
-    $('video-duration').textContent = '';
+    $('info-home').textContent = nameOf(state.home);
+    ['info-km', 'info-legs', 'info-sec'].forEach(id => { $(id).textContent = '...'; });
     setBusy(true);
     try {
       const stops = route.map((p, i) => ({ ...p, vehicle: vehicles[i] || 'plane' }));
       showProgress(0, t('status_routing'));
       await addRoads(stops);
+      const totalKm = stops.reduce((sum, s) => sum + (s.km || 0), 0);
+      $('info-km').textContent = Math.round(totalKm).toLocaleString('vi-VN') + ' km';
       await AnimationEngine.prepare({
         canvas: $('stage'),
         stops,
-        totalDistanceKm: stops.reduce((sum, s) => sum + (s.km || 0), 0),
+        totalDistanceKm: totalKm,
         mode: state.mode,
         routeColor: $('route-color').value,
         openingText: $('opening-text').value,
@@ -503,6 +534,7 @@
   };
 
   Object.assign(window, {
+    turnPage,
     toast, setMode, loadSample, startGeneration, exportVideo, setClipDuration,
     addLocationFromInput: addTypedPlace,
     handleMediaUpload: showIntroFiles,

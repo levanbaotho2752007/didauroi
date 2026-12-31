@@ -346,13 +346,35 @@
     renderPlaces(); // số km trên con dấu tính từ nhà
   }
 
+  // Mỗi file một ô hình nhỏ, bấm vào là mở tiệm chỉnh ảnh
   function showIntroFiles(event) {
-    state.introFiles = Array.from(event.target.files || []).slice(0, 3);
-    $('media-preview').replaceChildren(...state.introFiles.map(file => {
-      const node = el(file.type.startsWith('video/') ? 'video' : 'img');
-      if (node.tagName === 'VIDEO') node.muted = node.playsInline = true;
-      node.src = URL.createObjectURL(file);
-      return node;
+    const items = Array.from(event.target.files || []).slice(0, 3).map(file => ({ file, crop: Crop.fresh() }));
+    state.introFiles = items;
+    $('media-preview').replaceChildren(...items.map(item => {
+      const b = el('button', 'media-item');
+      b.type = 'button';
+      b.disabled = true;
+      const canvas = el('canvas');
+      canvas.width = 270;
+      canvas.height = 480;
+      b.append(canvas, el('span', '', t('crop_open')));
+      const paint = () => Crop.draw(canvas.getContext('2d'), item.media, item.crop, 270, 480);
+
+      item.ready = Crop.load(item.file).then(media => {
+        item.media = media;
+        paint();
+        b.disabled = false;
+      }).catch(e => { // file hư thì mời ra ngoài, mấy tấm còn lại vẫn chơi tiếp
+        console.warn('Không đọc được', item.file.name, e);
+        toast(t('err_media', { name: item.file.name }));
+        state.introFiles = state.introFiles.filter(x => x !== item);
+        b.remove();
+      });
+      b.addEventListener('click', async () => {
+        const crop = await Crop.edit(item.media, item.crop);
+        if (crop) { item.crop = crop; paint(); }
+      });
+      return b;
     }));
   }
 
@@ -500,11 +522,14 @@
     showProgress(0, '⚠ ' + (e.message || e));
   }
 
+  const num1 = n => (Math.round(n * 10) / 10).toLocaleString(window.currentLang);
+
   function showDuration() {
-    const { total, legs } = AnimationEngine.debug();
+    const { total, intro, legs } = AnimationEngine.debug();
     if (!legs) return; // chưa dựng mà đã chọn độ dài, lo xa ghê
     $('info-legs').textContent = legs.length;
-    $('info-sec').textContent = t('seconds', { s: Math.round(total) });
+    $('info-sec').textContent = t('seconds', { s: Math.round(total - intro) });
+    $('info-intro').textContent = intro ? t('plus_intro', { s: num1(intro) }) : ''; // tách riêng cho khỏi cãi nhau vụ chọn 30 mà ra 38
   }
 
   // Mỗi loại xe một hàng: hình xe, nút bớt, hệ số, nút thêm. Xe nào không đi thì khỏi điểm danh
@@ -552,6 +577,7 @@
     showScreen('preview-screen');
     $('info-home').textContent = nameOf(state.home);
     ['info-km', 'info-legs', 'info-sec'].forEach(id => { $(id).textContent = '...'; });
+    $('info-intro').textContent = '';
     setBusy(true);
     try {
       const stops = route.map((p, i) => ({ ...p, vehicle: vehicles[i] || 'plane' }));
@@ -559,6 +585,7 @@
       await addRoads(stops);
       const totalKm = stops.reduce((sum, s) => sum + (s.km || 0), 0);
       $('info-km').textContent = Math.round(totalKm).toLocaleString('vi-VN') + ' km';
+      await Promise.all(state.introFiles.map(item => item.ready));
       await AnimationEngine.prepare({
         canvas: $('stage'),
         stops,

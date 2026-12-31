@@ -300,7 +300,8 @@
 
     // Clip ngắn mà đi nhiều quá thì cái kết cũng phải chạy lẹ lên một chút, chia lửa với anh em
     const weights = legs.reduce((sum, l) => sum + l.weight, 0);
-    const room = target ? target - tStart : 0;
+    // Số giây khách chọn không tính ảnh với clip mở đầu. Không có ảnh thì câu chào nằm luôn trong đó
+    const room = target ? target - (media.length ? 0 : tStart) : 0;
     endRate = target && room - ending < weights * 0.15 ? 1 / 0.75 : 1;
     let travel = Math.max(1.2, room - ending / endRate);
 
@@ -424,25 +425,6 @@
 
   /* ========== Hậu trường, đi chợ trước khi nấu ========== */
 
-  async function openMedia(files) {
-    var out = [];
-    for (var f of files || []) {
-      var url = URL.createObjectURL(f), el;
-      try {
-        if (f.type.indexOf('video') === 0) {
-          el = document.createElement('video');
-          el.muted = true; el.playsInline = true; el.preload = 'auto'; el.src = url;
-          await new Promise(function (ok, no) { el.onloadeddata = ok; el.onerror = no; el.load(); });
-          out.push({ el: el, video: true, dur: Math.min(el.duration || 4, 4.9), w: el.videoWidth, h: el.videoHeight });
-        } else {
-          el = new Image(); el.src = url; await el.decode();
-          out.push({ el: el, dur: 1.6, w: el.naturalWidth, h: el.naturalHeight });
-        }
-      } catch (e) { console.warn('Bỏ qua ảnh/video không đọc được:', f.name, e); }
-    }
-    return out;
-  }
-
   function readStops(list) {
     const visits = {};
     return list.map((s, i) => {
@@ -528,7 +510,7 @@
     track = null;
 
     geoIndex = geoIndex || await getJson('assets/geo/index.json');
-    media = await openMedia(cfg.introMedia);
+    media = (cfg.introMedia || []).map(item => ({ ...item.media, crop: item.crop }));
     let intro = 0;
     media.forEach(m => { m.t0 = intro; intro += m.dur; });
     tStart = intro || (cfg.openingText ? 2.6 : 1.4);
@@ -633,8 +615,7 @@
   function drawIntro(t) {
     const m = media.find(q => t < q.t0 + q.dur) || media[media.length - 1];
     const zoom = m.video ? 1 : 1 + 0.06 * (t - m.t0) / m.dur;
-    const s = Math.max(W / m.w, H / m.h) * zoom;
-    ctx.drawImage(m.el, (W - m.w * s) / 2, (H - m.h * s) / 2, m.w * s, m.h * s);
+    window.Crop.draw(ctx, m, m.crop, W, H, zoom);
     const alpha = ramp(tStart - t, 0, 0.12);
     drawScriptTitle(alpha);
     drawMadeBy(H * 0.028, alpha * ramp(t, 0, 0.25));
@@ -948,6 +929,6 @@
       if (!m) await G.ensure(cameraAt(clamp(t, 0, total)));
       drawFrame(t);
     },
-    debug: function () { return { total, tStart, tEnd, legs, cameraAt }; } // cho người tò mò gõ trong console
+    debug: function () { return { total, tStart, tEnd, legs, cameraAt, intro: media && media.length ? tStart : 0 }; } // cho người tò mò gõ trong console
   };
 })();

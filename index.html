@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=Bungee&family=Literata:wght@400;600;700&family=Josefin+Sans:wght@700&family=MonteCarlo&display=swap&subset=vietnamese">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/style.css?v=27">
+  <link rel="stylesheet" href="css/style.css?v=28">
   <script>
     // Đuổi service worker của bản cũ, nó từng khiến Safari la làng "insecure"
     navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => r.unregister()));
@@ -133,7 +133,7 @@
         <dt data-i18n="info_home">Xuất phát</dt><dd id="info-home"></dd>
         <dt data-i18n="info_km">Đã đi</dt><dd id="info-km"></dd>
         <dt data-i18n="info_legs">Số chặng</dt><dd id="info-legs"></dd>
-        <dt data-i18n="label_duration">Độ dài clip</dt><dd id="info-sec"></dd>
+        <dt data-i18n="label_duration">Độ dài clip</dt><dd><span id="info-sec"></span><small id="info-intro"></small></dd>
         <dt class="zoom-hint" data-i18n="zoom_hint">Chạm vào ảnh để xem to</dt>
       </dl>
 
@@ -144,7 +144,7 @@
         </div>
 
         <fieldset class="durations">
-          <legend data-i18n="label_duration">Độ dài clip</legend>
+          <legend><span data-i18n="label_duration">Độ dài clip</span> <small data-i18n="duration_hint">Không bao gồm ảnh và clip mở đầu</small></legend>
           <button type="button" class="speed-btn" data-sec="0" aria-pressed="true" onclick="setClipDuration(0)" data-i18n="duration_auto">Tự động</button>
           <button type="button" class="speed-btn" data-sec="15" aria-pressed="false" onclick="setClipDuration(15)">15s</button>
           <button type="button" class="speed-btn" data-sec="30" aria-pressed="false" onclick="setClipDuration(30)">30s</button>
@@ -168,6 +168,22 @@
     </div>
   </div>
 
+  <dialog id="crop-dialog" class="crop-dialog" aria-labelledby="crop-title">
+    <h2 id="crop-title" data-i18n="crop_title">Căn chỉnh</h2>
+    <canvas id="crop-canvas" width="720" height="1280"></canvas>
+    <p data-i18n="crop_hint">Kéo để dời, chụm hai ngón để phóng to</p>
+    <label class="crop-zoom"><span data-i18n="crop_zoom">Phóng</span><input type="range" id="crop-zoom" min="0" max="100" step="0.5"></label>
+    <div class="crop-tools">
+      <button type="button" id="crop-turn" class="btn" data-i18n="crop_turn">Xoay</button>
+      <button type="button" id="crop-fit" class="btn" data-i18n="crop_fit">Vừa khung</button>
+      <button type="button" id="crop-reset" class="btn" data-i18n="crop_reset">Đặt lại</button>
+    </div>
+    <div class="place-foot">
+      <button type="button" id="crop-cancel" class="btn" data-i18n="btn_cancel">Hủy</button>
+      <button type="button" id="crop-ok" class="btn btn-main" data-i18n="crop_ok">Xong</button>
+    </div>
+  </dialog>
+
   <dialog id="place-dialog" class="place-dialog" aria-labelledby="place-label">
     <div id="place-map" class="place-map"></div>
     <form method="dialog">
@@ -189,14 +205,15 @@
   <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
-  <script src="js/i18n.js?v=27"></script>
-  <script src="js/import.js?v=27"></script>
-  <script src="js/globe.js?v=27"></script>
-  <script src="js/vehicles.js?v=27"></script>
-  <script src="js/ending.js?v=27"></script>
-  <script src="js/engine.js?v=27"></script>
-  <script src="js/export.js?v=27"></script>
-  <script src="js/names.js?v=27"></script>
-  <script src="js/app.js?v=27"></script>
+  <script src="js/i18n.js?v=28"></script>
+  <script src="js/import.js?v=28"></script>
+  <script src="js/globe.js?v=28"></script>
+  <script src="js/vehicles.js?v=28"></script>
+  <script src="js/ending.js?v=28"></script>
+  <script src="js/engine.js?v=28"></script>
+  <script src="js/export.js?v=28"></script>
+  <script src="js/crop.js?v=28"></script>
+  <script src="js/names.js?v=28"></script>
+  <script src="js/app.js?v=28"></script>
 </body>
 </html>

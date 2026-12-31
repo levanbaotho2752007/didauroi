@@ -301,26 +301,46 @@
     state.animController = AnimationEngine.play();
   }
 
-  function exportVideo() {
+  async function exportVideo() {
     if (!window.VideoExport) { alert('VideoExport chưa sẵn sàng'); return; }
 
+    var exportBtn = $('btn-export');
+    if (exportBtn) {
+      exportBtn.disabled = true;
+      exportBtn.textContent = '⏳ Đang chuẩn bị...';
+    }
+
+    // Chạy preview animation trước để user xem kết quả
+    if (state.animController) state.animController.stop();
+    state.animController = AnimationEngine.play();
+
+    // Đợi animation chạy xong
+    try {
+      await state.animController.onComplete;
+    } catch (_) { /* bỏ qua */ }
+
+    // Bắt đầu export
+    if (exportBtn) exportBtn.textContent = '📥 Đang xuất...';
+
     var progressEl = $('export-progress');
-    var fillEl = $('progress-fill');
     var textEl = $('progress-text');
     if (progressEl) progressEl.style.display = '';
 
-    VideoExport.export({
-      year: parseInt($('year-input').value) || 2026,
-      onProgress: function (frac) {
-        // frac là 0→1, video.js tự cập nhật thanh progress rồi
-      },
-      onComplete: function () {
-        if (textEl) textEl.textContent = t('export_done');
-        setTimeout(function () {
-          if (progressEl) progressEl.style.display = 'none';
-        }, 3000);
-      }
-    });
+    try {
+      await VideoExport.export({
+        year: parseInt($('year-input').value) || 2026,
+        onProgress: function () {},
+        onComplete: function () {
+          if (textEl) textEl.textContent = t('export_done');
+        }
+      });
+    } catch (_) { /* lỗi đã được xử lý trong video.js */ }
+
+    // Khôi phục button
+    if (exportBtn) {
+      exportBtn.disabled = false;
+      exportBtn.textContent = '📥 ' + t('btn_export').replace(/^📥\s*/, '');
+    }
   }
 
   /* ========== Dữ liệu mẫu ========== */

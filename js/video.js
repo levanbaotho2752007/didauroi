@@ -315,7 +315,17 @@
       var fps = config.fps || FPS_DEFAULT;
 
       showProgress(true);
-      updateProgress(0, 'Đang tải bộ mã hoá...');
+      var duration = AnimationEngine.getDuration();
+      var totalFrames = Math.ceil(duration * fps);
+
+      // Ước tính thời gian: ~50ms/frame chụp + ~30% thêm cho mã hoá
+      var estimatedSec = Math.ceil(totalFrames * 0.05 * 1.3);
+      var estMin = Math.floor(estimatedSec / 60);
+      var estSecRem = estimatedSec % 60;
+      var estText = estMin > 0
+        ? '~' + estMin + ' phút ' + estSecRem + 's'
+        : '~' + estimatedSec + ' giây';
+      updateProgress(0, 'Đang tải bộ mã hoá... (ước tính ' + estText + ')');
 
       var ff;
       try {
@@ -328,11 +338,10 @@
 
       var canvas = document.getElementById('record-canvas');
       var ctx = canvas.getContext('2d');
-      var duration = AnimationEngine.getDuration();
-      var totalFrames = Math.ceil(duration * fps);
+      var frameStartTime = performance.now(); // đo thời gian thực tế
 
       // Vòng lặp chụp frame
-      updateProgress(0, 'Đang chụp frame...');
+      updateProgress(0, 'Chụp frame 0/' + totalFrames + ' · ' + estText);
       for (var i = 0; i < totalFrames; i++) {
         if (cancelled) {
           await cleanup(ff, i);
@@ -350,7 +359,19 @@
         await ff.writeFile('frame' + pad(i) + '.jpg', buf);
 
         var frac = (i + 1) / totalFrames * 0.7; // 70% cho chụp frame
-        updateProgress(frac, 'Frame ' + (i + 1) + '/' + totalFrames);
+
+        // Tính thời gian còn lại dựa trên tốc độ thực tế
+        var elapsedMs = performance.now() - frameStartTime;
+        var msPerFrame = elapsedMs / (i + 1);
+        var remainFrames = totalFrames - (i + 1);
+        // Thêm ~30% thời gian cho mã hoá
+        var remainSec = Math.ceil((remainFrames * msPerFrame + totalFrames * msPerFrame * 0.3) / 1000);
+        var remMin = Math.floor(remainSec / 60);
+        var remSec = remainSec % 60;
+        var remainText = remMin > 0
+          ? '~' + remMin + ':' + (remSec < 10 ? '0' : '') + remSec + ' còn lại'
+          : '~' + remainSec + 's còn lại';
+        updateProgress(frac, 'Frame ' + (i + 1) + '/' + totalFrames + ' · ' + remainText);
         if (config.onProgress) config.onProgress(frac);
       }
 
@@ -391,11 +412,18 @@
       document.body.removeChild(a);
       setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
 
-      updateProgress(1, 'Hoàn tất!');
+      // Tính tổng thời gian thực tế
+      var totalSec = Math.round((performance.now() - frameStartTime) / 1000);
+      var tMin = Math.floor(totalSec / 60);
+      var tSec = totalSec % 60;
+      var doneText = tMin > 0
+        ? 'Hoàn tất! (' + tMin + ':' + (tSec < 10 ? '0' : '') + tSec + ')'
+        : 'Hoàn tất! (' + totalSec + 's)';
+      updateProgress(1, doneText);
       if (config.onProgress) config.onProgress(1);
       if (config.onComplete) config.onComplete(mp4Blob);
 
-      setTimeout(function () { showProgress(false); }, 2000);
+      setTimeout(function () { showProgress(false); }, 3000);
       return mp4Blob;
     }
   };

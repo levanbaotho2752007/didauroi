@@ -126,38 +126,9 @@
       });
     }
 
-    // Thêm source/layer cho route (rỗng ban đầu)
+    // Thêm source/layer cho route khi map load (hoặc lazy init qua ensureRouteLayer)
     map.on('load', function () {
-      map.addSource('route', {
-        type: 'geojson',
-        data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] } }
-      });
-
-      // Viền glow
-      map.addLayer({
-        id: 'route-glow',
-        type: 'line',
-        source: 'route',
-        paint: {
-          'line-color': '#ffffff',
-          'line-width': 8,
-          'line-opacity': 0.25,
-          'line-blur': 4
-        }
-      });
-
-      // Đường chính
-      map.addLayer({
-        id: 'route-line',
-        type: 'line',
-        source: 'route',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': '#ffffff',
-          'line-width': 3.5,
-          'line-opacity': 1
-        }
-      });
+      ensureRouteLayer(); // safe — kiểm tra getSource trước khi add
     });
 
     return map;
@@ -253,13 +224,41 @@
 
   /* ========== Vẽ route theo tiến trình ========== */
 
+  // Tạo route source/layer nếu chưa có (lazy init — tránh race condition với map.on('load'))
+  function ensureRouteLayer() {
+    if (!map) return;
+    if (map.getSource('route')) return; // đã có rồi
+    try {
+      map.addSource('route', {
+        type: 'geojson',
+        data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [] } }
+      });
+      map.addLayer({
+        id: 'route-glow', type: 'line', source: 'route',
+        paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.25, 'line-blur': 4 }
+      });
+      map.addLayer({
+        id: 'route-line', type: 'line', source: 'route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ffffff', 'line-width': 3.5, 'line-opacity': 1 }
+      });
+    } catch (e) {
+      console.warn('[MapEngine] ensureRouteLayer error:', e);
+    }
+  }
+
   function drawRouteProgress(coordinates, progress, color) {
     if (!map || !coordinates || !coordinates.length) return;
 
-    // Cập nhật màu nếu khác
+    // Đảm bảo route source/layer tồn tại (lazy init)
+    ensureRouteLayer();
+
+    // Cập nhật màu nếu khác — bọc try-catch phòng layer chưa ready
     if (color) {
-      map.setPaintProperty('route-line', 'line-color', color);
-      map.setPaintProperty('route-glow', 'line-color', color);
+      try {
+        map.setPaintProperty('route-line', 'line-color', color);
+        map.setPaintProperty('route-glow', 'line-color', color);
+      } catch (e) { /* layer chưa sẵn sàng, bỏ qua */ }
     }
 
     // Cắt mảng toạ độ theo progress (0–1)
@@ -329,12 +328,16 @@
 
   function project(lng, lat) {
     if (!map) return { x: 0.5, y: 0.5 };
-    var container = map.getContainer();
-    var px = map.project([lng, lat]);
-    return {
-      x: px.x / container.offsetWidth,
-      y: px.y / container.offsetHeight
-    };
+    try {
+      var container = map.getContainer();
+      var w = container.offsetWidth || 1;
+      var h = container.offsetHeight || 1;
+      var px = map.project([lng, lat]);
+      return { x: px.x / w, y: px.y / h };
+    } catch (e) {
+      // map.project có thể throw nếu map chưa render xong
+      return { x: 0.5, y: 0.5 };
+    }
   }
 
   /* ========== Render map lên canvas 720×1280 ========== */

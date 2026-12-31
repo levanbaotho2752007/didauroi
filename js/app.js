@@ -269,6 +269,10 @@
 
     showScreen('preview-screen');
 
+    // Đợi browser layout xong preview-screen trước khi khởi tạo map
+    // (nếu không, container có thể có kích thước 0 → map.project trả sai)
+    await new Promise(function (resolve) { requestAnimationFrame(function () { requestAnimationFrame(resolve); }); });
+
     MapEngine.init(state.mode);
 
     // Chờ map load xong

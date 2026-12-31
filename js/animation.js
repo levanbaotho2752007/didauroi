@@ -605,6 +605,9 @@
   }
 
   // --- Render frame tại thời điểm t ---
+  // Lỗi đầu tiên trong animation sẽ hiển thị lên màn hình (debug trên mobile)
+  var firstError = null;
+
   function renderFrameAt(timeSec) {
     for (var i = 0; i < timeline.length; i++) {
       var seg = timeline[i];
@@ -612,7 +615,18 @@
       var dur = seg.end - seg.start;
       var p = dur > 0 ? (timeSec - seg.start) / dur : 1;
       p = Math.max(0, Math.min(1, p));
-      seg.update(p);
+      // Bọc try-catch: 1 lỗi trong 1 phase không được phép giết toàn bộ animation loop
+      try {
+        seg.update(p);
+      } catch (err) {
+        console.error('[AnimationEngine] Phase error:', err);
+        if (!firstError) {
+          firstError = err;
+          // Hiển thị lỗi trên màn hình cho mobile debug
+          var debugEl = document.getElementById('animation-debug');
+          if (debugEl) debugEl.textContent = '⚠ ' + err.message;
+        }
+      }
     }
   }
 

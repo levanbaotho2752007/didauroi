@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=Bungee&family=Josefin+Sans:wght@700&family=MonteCarlo&display=swap&subset=vietnamese">
-  <link rel="stylesheet" href="css/style.css?v=18">
+  <link rel="stylesheet" href="css/style.css?v=19">
   <script>
     // Gỡ service worker của bản cũ, nó từng làm Safari trên iPhone kêu "insecure"
     navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => r.unregister()));
@@ -136,6 +136,12 @@
           <input type="number" id="custom-sec" min="8" max="180" inputmode="numeric" data-i18n-placeholder="duration_custom" placeholder="Số giây" aria-label="Số giây" onchange="setClipDuration(Number(this.value))">
         </fieldset>
 
+        <fieldset class="paces">
+          <legend data-i18n="label_pace">Mỗi chặng chiếu bao lâu</legend>
+          <p data-i18n="pace_hint">Số càng lớn, xe đó đi càng lâu.</p>
+          <div id="pace-list"></div>
+        </fieldset>
+
         <div class="actions">
           <button type="button" id="btn-export" class="btn btn-main" onclick="exportVideo()" data-i18n="btn_export">Xuất MP4</button>
           <button type="button" id="btn-play" class="btn" onclick="playAnimation()" data-i18n="btn_play">Xem lại</button>
@@ -150,13 +156,13 @@
   <!-- three.js lo quả địa cầu, mp4-muxer lo đóng gói video -->
   <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
   <script src="https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
-  <script src="js/i18n.js?v=18"></script>
-  <script src="js/import.js?v=18"></script>
-  <script src="js/globe.js?v=18"></script>
-  <script src="js/vehicles.js?v=18"></script>
-  <script src="js/ending.js?v=18"></script>
-  <script src="js/engine.js?v=18"></script>
-  <script src="js/export.js?v=18"></script>
-  <script src="js/app.js?v=18"></script>
+  <script src="js/i18n.js?v=19"></script>
+  <script src="js/import.js?v=19"></script>
+  <script src="js/globe.js?v=19"></script>
+  <script src="js/vehicles.js?v=19"></script>
+  <script src="js/ending.js?v=19"></script>
+  <script src="js/engine.js?v=19"></script>
+  <script src="js/export.js?v=19"></script>
+  <script src="js/app.js?v=19"></script>
 </body>
 </html>

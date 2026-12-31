@@ -273,3 +273,13 @@ input[type=file]::file-selector-button { min-height: 44px; margin-right: 10px; p
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Hệ số thời gian của từng loại xe */
+.paces { margin-top: 18px; border: 0; }
+.paces legend { font-weight: 700; }
+.paces p { margin-bottom: 8px; font-size: 14px; color: var(--ink-soft); }
+.pace { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.pace img { width: 44px; height: 44px; padding: 4px; background: var(--sea); border-radius: 6px; }
+.pace-name { flex: 1; font-weight: 600; }
+.pace b { width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+.pace-step { width: 44px; height: 44px; font-size: 22px; font-weight: 700; line-height: 1; background: #fff; border: 2px solid var(--ink); border-radius: 6px; }

@@ -339,6 +339,39 @@
     $('video-duration').textContent = t('video_duration', { s: Math.round(total), n: legs.length });
   }
 
+  // Mỗi loại xe có trong lộ trình một hàng: hình xe, nút bớt, hệ số, nút thêm
+  function renderPaces() {
+    const { legs } = AnimationEngine.debug();
+    if (!legs) return;
+    const used = VEHICLES.filter(v => legs.some(l => l.vehicle === v));
+    $('pace-list').replaceChildren(...used.map(type => {
+      const name = t('vehicle_' + type), value = AnimationEngine.getPace()[type];
+      const row = el('div', 'pace');
+      const img = el('img');
+      img.src = 'assets/vehicles/' + type + '.png';
+      img.alt = '';
+      const step = (sign, label, by) => {
+        const b = el('button', 'pace-step', sign);
+        b.type = 'button';
+        b.setAttribute('aria-label', t(label, { name }));
+        b.disabled = value + by < 1 || value + by > 20;
+        b.addEventListener('click', () => changePace(type, value + by));
+        return b;
+      };
+      row.append(img, el('span', 'pace-name', name), step('−', 'pace_less', -1), el('b', '', value + 'x'), step('+', 'pace_more', 1));
+      return row;
+    }));
+  }
+
+  function changePace(type, value) {
+    AnimationEngine.setPace({ [type]: value });
+    renderPaces();
+    if ($('btn-play').disabled) return;
+    showProgress(null);
+    showDuration();
+    AnimationEngine.play();
+  }
+
   async function startGeneration() {
     if (!state.home) { toast(t('err_no_home')); $('home-input').focus(); return; }
     if (!state.places.length) { toast(t('err_no_locations')); $('add-location-input').focus(); return; }
@@ -371,6 +404,7 @@
       }, p => showProgress(p, t('status_loading_map')));
       showProgress(null);
       showDuration();
+      renderPaces();
       AnimationEngine.play();
       setBusy(false);
     } catch (e) {
@@ -461,7 +495,7 @@
 
   // Đổi ngôn ngữ thì mấy chỗ do JS vẽ ra cũng phải vẽ lại
   const setLang = window.setLang;
-  window.setLang = lang => { setLang(lang); renderPlaces(); showDuration(); };
+  window.setLang = lang => { setLang(lang); renderPlaces(); showDuration(); renderPaces(); };
 
   window.onLocationsImported = places => {
     state.places = state.places.concat(places);

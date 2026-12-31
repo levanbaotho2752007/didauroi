@@ -46,9 +46,11 @@
     var p = plan(info), z = ease(t / 0.7);
     var lng = info.home.lng - 28 - 360 * Math.min(p.turns, 3) * ease(ramp(t, WRAP, p.burst + 0.1));
     var far = G.vec(lng, clamp(info.home.lat * 0.6 + 8, -30, 45));
+    var d = Math.exp(Math.log(from.d) * (1 - z) + Math.log(FAR) * z);
     return {
-      focus: z < 1 ? G.slerp(from.focus, far, z) : far,
-      d: Math.exp(Math.log(from.d) * (1 - z) + Math.log(FAR) * z),
+      // Lên cao rồi mới lia sang ngang, không thì camera bay là là mặt biển như đi tìm dép
+      focus: z < 1 ? G.slerp(from.focus, far, (d - from.d) / (FAR - from.d)) : far,
+      d: d,
       pitch: from.pitch * (1 - z), bearing: from.bearing * (1 - z), fy: 0.43 + 0.02 * z
     };
   }

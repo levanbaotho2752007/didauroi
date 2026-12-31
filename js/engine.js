@@ -213,79 +213,121 @@
 
   /* ========== Chia thời gian ========== */
 
-  // Đi 5 km thì lướt cái vèo, bay 12.000 km thì thong thả ngắm mây. Kết quả là "độ quan trọng", chưa phải giây.
-  function travelWeight(leg) {
-    const far = Math.log(1 + leg.km) / Math.log(12001);
-    return (0.24 + 0.95 * Math.pow(far, 2.2)) * (leg.vehicle === 'plane' ? 1.25 : 1);
+  // Xe máy là 1, số càng lớn thì mỗi chặng chiếu càng lâu. Người dùng chỉnh được ở màn hình xem trước.
+  let pace = { moto: 1, bicycle: 1, car: 4, train: 4, boat: 4, plane: 8 };
+
+  const TURN = 0.45;      // giây để camera chuyển từ vùng này sang vùng khác
+  const LINGER = 0.75;    // ở mỗi vùng ít nhất chừng này giây, không thì chưa kịp thấy gì đã đi
+
+  function makeView(list) {
+    const alone = list.length === 1;
+    const area = fit(alone ? list[0].outline : list.flatMap(l => l.outline), 0);
+    return { legs: list, d: area.d, area, fresh: list.some(l => l.fresh) };
   }
 
-  // Chặng nào chiếu nhanh quá thì gộp chung khung hình với chặng kế bên, camera đứng yên cho người ta nhìn
-  function groupViews(k) {
-    const ENOUGH = 0.36; // giây
-    let group = [], time = 0;
-    const close = () => {
-      if (!group.length) return;
-      const alone = group.length === 1;
-      const points = alone ? group[0].outline : group.flatMap(l => l.outline);
-      const bearing = alone ? group[0].bearing : 0;
-      const view = alone && !group[0].framed ? null : fit(points, bearing);
-      group.forEach(l => { l.view = view; l.turn = bearing; });
-      group = []; time = 0;
-    };
+  // Gom các chặng liền nhau trong cùng một vùng vào chung một khung hình: chạy lòng vòng Sài Gòn là một khung,
+  // bay ra Hà Nội là một khung, xe máy ngoài Hà Nội lại là một khung khác.
+  function groupViews(limit) {
+    const CITY = 0.03; // cỡ một thành phố, trong tầm này thì cứ gom thoải mái
+    const views = [];
     legs.forEach(l => {
-      group.push(l);
-      time += (l.fly + l.dwell) * k;
-      if (time >= ENOUGH) close();
+      const one = makeView([l]), last = views[views.length - 1];
+      if (last && l.framed) {
+        const both = makeView([...last.legs, l]);
+        if (both.d <= Math.max(CITY, 2.2 * Math.min(last.small, one.d))) {
+          both.small = Math.min(last.small, one.d);
+          views[views.length - 1] = both;
+          return;
+        }
+      }
+      one.small = one.d;
+      views.push(one);
     });
-    close();
+
+    // Clip ngắn quá không đủ thời gian xoay máy thì gộp bớt: cặp nào gộp vào đỡ mất chi tiết nhất thì gộp trước,
+    // vùng lần đầu ghé thì cố giữ
+    const price = (x, y) => {
+      const small = x.small < y.small ? x : y;
+      return Math.log(makeView([...x.legs, ...y.legs]).d / small.small) * (small.fresh ? 3 : 1);
+    };
+    const prices = views.slice(1).map((v, i) => price(views[i], v));
+    while (views.length > limit) {
+      const i = prices.indexOf(Math.min(...prices));
+      const both = makeView([...views[i].legs, ...views[i + 1].legs]);
+      both.small = Math.min(views[i].small, views[i + 1].small);
+      views.splice(i, 2, both);
+      prices.splice(i, 1);
+      if (i > 0) prices[i - 1] = price(views[i - 1], both);
+      if (i < prices.length) prices[i] = price(both, views[i + 1]);
+    }
+
+    views.forEach(v => {
+      const only = v.legs.length === 1 ? v.legs[0] : null;
+      const bearing = only ? only.bearing : 0;
+      const area = only && !only.framed ? null : only ? fit(only.outline, bearing) : v.area;
+      v.legs.forEach(l => { l.view = area; l.turn = bearing; });
+    });
+    return views;
   }
-  // Không có hàm này thì 121 chặng nhét trong 15 giây coi như vé tàu lượn siêu tốc miễn phí.
+  // Đi 100 chỗ ở Sài Gòn mà camera zoom vô zoom ra 100 lần thì người xem ói trước khi tới cái kết.
 
   function schedule() {
     const ending = END.plan(info).end;
     const home = stops[0].code;
-    const known = {};
-    let toldHome = false, base = 0;
+    const known = {}, regions = {};
+    let toldHome = false;
 
     legs.forEach((l, i) => {
-      l.fly = travelWeight(l);
-      l.dwell = l.fly * 0.22;
+      l.weight = pace[l.vehicle] || 1;
+      l.pause = i === legs.length - 1 ? 0.4 : 0;
       l.abroad = l.b.code !== l.a.code && l.b.code !== home;
       l.title = cfg.mode !== 'noithanh' && (l.abroad || (!toldHome && l.a.code === l.b.code));
       if (l.a.code === l.b.code) toldHome = true;
-      if (l.abroad && !known[l.b.code]) l.dwell += 0.35; // lần đầu đặt chân tới thì đứng lại check-in chút
+      if (l.abroad && !known[l.b.code]) l.pause += 0.35; // lần đầu đặt chân tới thì đứng lại check-in chút
       known[l.b.code] = true;
-      if (i === legs.length - 1) l.dwell += 0.4;
-      base += l.fly + l.dwell;
+      const region = Math.round(l.b.lat) + ',' + Math.round(l.b.lng);
+      l.fresh = !regions[region];
+      regions[region] = true;
     });
 
     // Clip ngắn mà đi nhiều quá thì cái kết cũng phải chạy lẹ lên một chút, chia lửa với anh em
+    const weights = legs.reduce((sum, l) => sum + l.weight, 0);
     const room = target ? target - tStart : 0;
-    endRate = target && room - ending < base * 0.8 ? 1 / 0.75 : 1;
-    const travel = Math.max(1.2, room - ending / endRate);
-    const scale = sum => target ? travel / sum : clamp(45 / sum, 0.55, 2.3);
+    endRate = target && room - ending < weights * 0.15 ? 1 / 0.75 : 1;
+    let travel = Math.max(1.2, room - ending / endRate);
 
-    // Lượt 1 chia tạm để biết chặng nào phải gộp khung, lượt 2 mới cộng thời gian đổi khung vào
-    groupViews(scale(base));
-    let sum = 0;
-    legs.forEach((l, i) => {
-      const next = legs[i + 1];
-      if (next && next.view !== l.view) l.dwell += 0.1 * Math.abs(Math.log(pose(next, 0).d / pose(l, 1).d)) + 0.05;
-      sum += l.fly + l.dwell;
-    });
+    const views = groupViews(target ? Math.max(1, Math.floor(travel * 0.85 / (TURN + LINGER))) : Infinity);
+    let fixed = (views.length - 1) * TURN + legs.reduce((sum, l) => sum + l.pause, 0);
+    if (!target) travel = fixed + weights * clamp((38 - fixed) / weights, 0.16, 0.45);
+    const squeeze = Math.min(1, travel * 0.45 / fixed);
+    fixed *= squeeze;
 
-    const k = scale(sum);
+    // Chia phần còn lại theo hệ số từng loại xe. Vùng nào ít quá thì bù cho đủ LINGER, lấy bớt của vùng khác.
+    const moving = travel - fixed;
+    const linger = Math.min(LINGER, moving * 0.8 / views.length);
+    views.forEach(v => { v.weight = v.legs.reduce((sum, l) => sum + l.weight, 0); v.short = false; });
+    let unit = 0;
+    for (let again = true; again;) {
+      again = false;
+      const rest = views.filter(v => !v.short);
+      unit = (moving - linger * (views.length - rest.length)) / rest.reduce((sum, v) => sum + v.weight, 0);
+      rest.forEach(v => { if (v.weight * unit < linger) v.short = again = true; });
+    }
+
     let t = tStart, km = 0;
-    legs.forEach(l => {
+    views.forEach((v, n) => v.legs.forEach((l, i) => {
+      const time = l.weight * (v.short ? linger / v.weight : unit);
+      const leaving = i === v.legs.length - 1 && n < views.length - 1;
       l.t0 = t;
-      l.t1 = t += l.fly * k;
-      l.t2 = t += l.dwell * k;
+      l.t1 = t += time * 0.86;
+      l.t2 = t += time * 0.14 + (l.pause + (leaving ? TURN : 0)) * squeeze;
       l.sumKm = km += l.km;
-      l.quick = l.t2 - l.t0 < 0.4; // lướt nhanh, khỏi hiện chữ kẻo nhấp nháy như đèn đám cưới
-    });
+      l.quick = l.t1 - l.t0 < 0.28; // lướt nhanh, khỏi hiện chữ kẻo nhấp nháy như đèn đám cưới
+    }));
     tEnd = t;
     total = tEnd + ending / endRate;
   }
+  // Tổng lúc nào cũng khít số giây người ta chọn. Lệch một khung hình là TikTok nó cười cho.
 
   function legAt(t) {
     let i = 0;
@@ -569,7 +611,7 @@
     ctx.drawImage(m.el, (W - m.w * s) / 2, (H - m.h * s) / 2, m.w * s, m.h * s);
     const alpha = ramp(tStart - t, 0, 0.12);
     drawScriptTitle(alpha);
-    drawMadeBy(H * 0.045, alpha);
+    drawMadeBy(H * 0.028, alpha * ramp(t, 0, 0.25));
   }
 
   // Có ảnh mở đầu thì dùng kiểu chữ này
@@ -596,15 +638,18 @@
   }
 
   // Không có ảnh thì chữ trắng đậm phía trên địa cầu
-  function drawPlainTitle(alpha) {
+  function drawPlainTitle(t) {
+    const out = ramp(tStart - t, 0.3, 0.9);
+    const alpha = out * ramp(t, 0.4, 0.7); // link hiện trước, chữ hiện sau, lúc tắt thì tắt chung
     const words = (cfg.openingText || '').trim().split(/\s+/);
-    drawMadeBy(H * 0.082, alpha);
+    drawMadeBy(H * 0.04, out * ramp(t, 0, 0.25));
     END.text(ctx, words[0], H * 0.137, 84, '#f2f2f2', alpha);
     END.text(ctx, words.slice(1).join(' '), H * 0.196, 58, '#f2f2f2', alpha);
   }
 
   function drawMadeBy(y, alpha) {
-    END.text(ctx, window.t('made_by'), y, 23, '#ffd23f', alpha, 1, 700);
+    END.text(ctx, window.t('made_by'), y, 24, '#ffffff', alpha, 1, 600);
+    END.text(ctx, window.t('site_url'), y + 38, 32, '#ffd23f', alpha, 1, 800);
   }
 
   // Chặng đang đi thì đậm, chặng cũ mảnh và mờ lại
@@ -819,7 +864,7 @@
     drawCountryTitle(s);
     drawKm(s);
     if (out > 0) { END.draw(ctx, out, info); shake(END.shake(out, info)); }
-    if (t < tStart) drawPlainTitle(ramp(tStart - t, 0.3, 0.9));
+    if (t < tStart) drawPlainTitle(t);
     drawImageryCredit(s);
   }
   // Thứ tự ở trên là thứ tự đè lên nhau. Đổi chỗ hai dòng là máy bay chui xuống dưới lòng đất.
@@ -857,6 +902,9 @@
     stop: stop,
     // sec = 0: tự động. Gọi được cả trước lẫn sau khi dựng
     setDuration: function (sec) { target = sec; if (track) { schedule(); buildTrack(); } },
+    // { moto: 1, car: 4, plane: 8 }: số càng lớn thì loại xe đó chiếu càng lâu
+    setPace: function (next) { pace = Object.assign({}, pace, next); if (track) { schedule(); buildTrack(); } },
+    getPace: function () { return Object.assign({}, pace); },
     getDuration: function () { return total; },
     // Vẽ khung hình tại giây t của video xuất, chờ đủ ảnh vệ tinh và khung video mở đầu
     renderFrame: async function (t) {

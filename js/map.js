@@ -251,12 +251,12 @@
       });
       map.addLayer({
         id: 'route-glow', type: 'line', source: 'route',
-        paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.25, 'line-blur': 4 }
+        paint: { 'line-color': '#00e5ff', 'line-width': 14, 'line-opacity': 0.35, 'line-blur': 6 }
       });
       map.addLayer({
         id: 'route-line', type: 'line', source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#ffffff', 'line-width': 3.5, 'line-opacity': 1 }
+        paint: { 'line-color': '#00e5ff', 'line-width': 5, 'line-opacity': 1 }
       });
     } catch (e) {
       console.warn('[MapEngine] ensureRouteLayer error:', e);

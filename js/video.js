@@ -92,7 +92,7 @@
         ctx.save();
         ctx.translate(vLeft, vTop);
         ctx.rotate(angleDeg * Math.PI / 180);
-        var vSize = 100; // kích thước vehicle trên canvas 720px (20cqw ≈ 100px)
+        var vSize = 140; // kích thước vehicle trên canvas 720px (28cqw ≈ 140px)
         // Serialize SVG → Image → drawImage
         try {
           var svgStr = new XMLSerializer().serializeToString(activeSvg);

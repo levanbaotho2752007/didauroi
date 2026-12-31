@@ -334,6 +334,7 @@
       var end = t + 2;
       var ME = window.MapEngine;
       var firstLoc = cfg.locations && cfg.locations[0];
+      var flyTriggered = false; // chỉ gọi flyTo MỘT LẦN — tránh restart animation liên tục
       timeline.push({
         start: start, end: end,
         update: function (p) {
@@ -343,20 +344,20 @@
 
           if (!ME) return;
           if (cfg.mode === 'dixa') {
-            // Globe spin rồi fly to first location
             if (p < 0.4) {
               if (ME.startGlobeSpin) ME.startGlobeSpin();
             } else {
               if (ME.stopGlobeSpin) ME.stopGlobeSpin();
-              // Fly thẳng tới zoom 8 (match Phase 3 camera zoom)
-              if (firstLoc && ME.flyTo) {
+              // Chỉ gọi flyTo 1 lần — gọi lặp sẽ restart animation liên tục
+              if (!flyTriggered && firstLoc && ME.flyTo) {
                 ME.flyTo(firstLoc.lng, firstLoc.lat, 8, { speed: 1.5 });
+                flyTriggered = true;
               }
             }
           } else {
-            // noithanh: fly to first location ở zoom city
-            if (p > 0.1 && firstLoc && ME.flyTo) {
+            if (!flyTriggered && p > 0.1 && firstLoc && ME.flyTo) {
               ME.flyTo(firstLoc.lng, firstLoc.lat, 13, { speed: 1.0 });
+              flyTriggered = true;
             }
           }
         }
@@ -395,9 +396,20 @@
         }
       }
 
+      // Flag: đã cancel flyTo từ Phase 2 chưa
+      var cancelledPrevFly = false;
+
       timeline.push({
         start: start, end: end,
         update: function (p) {
+          // CRITICAL: cancel bất kỳ flyTo nào đang chạy từ Phase 2
+          // MapLibre flyTo có animation nội bộ — nếu không stop, easeTo sẽ bị ignore
+          if (!cancelledPrevFly && ME && ME.getMap) {
+            var m0 = ME.getMap();
+            if (m0) { m0.stop(); }
+            cancelledPrevFly = true;
+          }
+
           var routeProgress = easeInOut(p);
 
           // Tính segment hiện tại (dùng cho vehicleMap + route fading)

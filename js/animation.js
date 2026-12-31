@@ -1,0 +1,487 @@
+/**
+ * AnimationEngine — điều phối toàn bộ animation cho video "Đi Đâu Rồi?"
+ * Vanilla JS, IIFE, không build tools.
+ */
+;(function () {
+  'use strict';
+
+  // --- Easing ---
+  var easeOut = function (t) { return 1 - Math.pow(1 - t, 3); };
+  var easeInOut = function (t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  };
+
+  // --- Formatter cho distance ---
+  var distFmt = (typeof Intl !== 'undefined' && Intl.NumberFormat)
+    ? new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 })
+    : { format: function (n) { return Math.round(n).toLocaleString(); } };
+
+  // --- DOM helpers ---
+  function $(id) { return document.getElementById(id); }
+
+  function setOpacity(el, v) { if (el) el.style.opacity = v; }
+  function setDisplay(el, v) { if (el) el.style.display = v; }
+  function setTransform(el, v) { if (el) el.style.transform = v; }
+
+  // --- State ---
+  var config = null;      // AnimationConfig
+  var timeline = [];      // [{start, end, update(progress)}]
+  var totalDuration = 0;
+  var labelEls = [];      // DOM elements cho location labels
+  var mediaUrls = [];     // object URLs cho intro media
+
+  // --- Tính duration ---
+  function calcDuration(cfg) {
+    var introMediaDur = cfg.introMedia ? cfg.introMedia.length * 1 : 0;
+    var openingDur = 3; // phase 1
+    var mapIntroDur = 2; // phase 2
+    var nLocs = cfg.locations ? cfg.locations.length : 0;
+    // ~2s mỗi location, min 8s, max 30s
+    var routeDur = Math.max(8, Math.min(30, nLocs * 2));
+    var closingDur = 3.5;
+    return introMediaDur + openingDur + mapIntroDur + routeDur + closingDur;
+  }
+
+  // --- Tính khoảng cách tích lũy cho route segments ---
+  function cumulativeDistances(coords) {
+    var dists = [0];
+    for (var i = 1; i < coords.length; i++) {
+      var dx = coords[i][0] - coords[i - 1][0];
+      var dy = coords[i][1] - coords[i - 1][1];
+      dists.push(dists[i - 1] + Math.sqrt(dx * dx + dy * dy));
+    }
+    return dists;
+  }
+
+  // --- Nội suy vị trí trên route theo progress (0–1) ---
+  function interpolateRoute(coords, cumDists, progress) {
+    if (!coords.length) return [0, 0];
+    if (progress <= 0) return coords[0];
+    if (progress >= 1) return coords[coords.length - 1];
+    var totalLen = cumDists[cumDists.length - 1];
+    var target = progress * totalLen;
+    for (var i = 1; i < cumDists.length; i++) {
+      if (cumDists[i] >= target) {
+        var segLen = cumDists[i] - cumDists[i - 1];
+        var t = segLen > 0 ? (target - cumDists[i - 1]) / segLen : 0;
+        return [
+          coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * t,
+          coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * t
+        ];
+      }
+    }
+    return coords[coords.length - 1];
+  }
+
+  // --- Tìm location nào đã "đi qua" dựa vào progress ---
+  function findPassedLocations(locations, coords, cumDists, progress) {
+    if (!locations || !locations.length) return [];
+    var passed = [];
+    var totalLen = cumDists[cumDists.length - 1] || 1;
+    var currentDist = progress * totalLen;
+
+    for (var i = 0; i < locations.length; i++) {
+      // Tìm điểm gần nhất trên route với location này
+      var loc = locations[i];
+      var bestIdx = 0;
+      var bestD = Infinity;
+      for (var j = 0; j < coords.length; j++) {
+        var dx = coords[j][0] - loc.lng;
+        var dy = coords[j][1] - loc.lat;
+        var d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; bestIdx = j; }
+      }
+      if (cumDists[bestIdx] <= currentDist) {
+        passed.push(i);
+      }
+    }
+    return passed;
+  }
+
+  // --- Cập nhật vị trí tất cả labels đang hiển thị ---
+  function repositionLabels() {
+    if (!window.MapEngine || !window.MapEngine.project) return;
+    for (var i = 0; i < labelEls.length; i++) {
+      var el = labelEls[i];
+      if (!el || !el._loc) continue;
+      var pos = window.MapEngine.project(el._loc.lng, el._loc.lat);
+      if (pos) {
+        el.style.left = (pos.x * 100) + '%';
+        el.style.top = (pos.y * 100) + '%';
+      }
+    }
+  }
+
+  // --- Tạo label element ---
+  function createLabel(loc, index) {
+    var el = document.createElement('div');
+    el.className = 'location-label';
+    el.textContent = loc.name || loc.label || '';
+    el.style.position = 'absolute';
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(8px)';
+    el.style.transition = 'none'; // ta tự điều khiển
+    el._loc = loc;
+    el._index = index;
+    var container = $('location-labels');
+    if (container) container.appendChild(el);
+    return el;
+  }
+
+  // --- Cleanup ---
+  function cleanupMediaUrls() {
+    for (var i = 0; i < mediaUrls.length; i++) {
+      try { URL.revokeObjectURL(mediaUrls[i]); } catch (e) { /* bỏ qua */ }
+    }
+    mediaUrls = [];
+  }
+
+  // --- Build timeline ---
+  function buildTimeline(cfg) {
+    timeline = [];
+    var t = 0; // cursor thời gian
+
+    var introMediaCount = cfg.introMedia ? cfg.introMedia.length : 0;
+    var introMediaDur = Math.min(introMediaCount, 3) * 1; // tối đa 3 media, 1s mỗi cái
+
+    // Phase 1a: Intro media (nếu có)
+    if (introMediaDur > 0) {
+      (function () {
+        var start = t;
+        var end = t + introMediaDur;
+        var count = Math.min(introMediaCount, 3);
+        // Tạo object URLs
+        cleanupMediaUrls();
+        for (var i = 0; i < count; i++) {
+          mediaUrls.push(URL.createObjectURL(cfg.introMedia[i]));
+        }
+        timeline.push({
+          start: start, end: end,
+          update: function (p) {
+            var overlay = $('opening-overlay');
+            if (!overlay) return;
+            setDisplay(overlay, 'flex');
+            setOpacity(overlay, 1);
+            // Hiển thị media thứ mấy
+            var idx = Math.min(Math.floor(p * count), count - 1);
+            var file = cfg.introMedia[idx];
+            var url = mediaUrls[idx];
+            var isVideo = file && file.type && file.type.startsWith('video');
+            if (isVideo) {
+              overlay.innerHTML = '<video src="' + url + '" style="max-width:100%;max-height:100%" muted autoplay></video>';
+            } else {
+              overlay.innerHTML = '<img src="' + url + '" style="max-width:100%;max-height:100%;object-fit:cover" />';
+            }
+          }
+        });
+        t = end;
+      })();
+    }
+
+    // Phase 1b: Opening text (3s — fade in 0.5s, hold, fade out 0.5s)
+    (function () {
+      var start = t;
+      var end = t + 3;
+      timeline.push({
+        start: start, end: end,
+        update: function (p) {
+          var overlay = $('opening-overlay');
+          if (!overlay) return;
+          setDisplay(overlay, 'flex');
+          // Fade in đầu, fade out cuối
+          var opacity;
+          if (p < 0.17) { // ~0.5s fade in
+            opacity = easeInOut(p / 0.17);
+          } else if (p > 0.83) { // ~0.5s fade out
+            opacity = easeInOut((1 - p) / 0.17);
+          } else {
+            opacity = 1;
+          }
+          setOpacity(overlay, opacity);
+          overlay.innerHTML = '<div style="font-size:6cqw;font-weight:700;text-align:center;color:#fff">'
+            + (cfg.openingText || '') + '</div>';
+        }
+      });
+      t = end;
+    })();
+
+    // Ẩn opening overlay sau phase 1
+    var afterOpeningT = t;
+
+    // Phase 2: Globe/Map intro (2s)
+    (function () {
+      var start = t;
+      var end = t + 2;
+      var ME = window.MapEngine;
+      var firstLoc = cfg.locations && cfg.locations[0];
+      timeline.push({
+        start: start, end: end,
+        update: function (p) {
+          // Ẩn opening overlay
+          var overlay = $('opening-overlay');
+          if (overlay) { setOpacity(overlay, 0); setDisplay(overlay, 'none'); }
+
+          if (!ME) return;
+          if (cfg.mode === 'dixa') {
+            // Globe spin rồi fly to first location
+            if (p < 0.4) {
+              if (ME.startGlobeSpin) ME.startGlobeSpin();
+            } else {
+              if (ME.stopGlobeSpin) ME.stopGlobeSpin();
+              if (firstLoc && ME.flyTo) {
+                ME.flyTo(firstLoc.lng, firstLoc.lat, 5, { speed: 1.2 });
+              }
+            }
+          } else {
+            // noithanh: fly to first location ở zoom city
+            if (p > 0.1 && firstLoc && ME.flyTo) {
+              ME.flyTo(firstLoc.lng, firstLoc.lat, 13, { speed: 1.0 });
+            }
+          }
+        }
+      });
+      t = end;
+    })();
+
+    // Phase 3: Route drawing (dynamic)
+    (function () {
+      var nLocs = cfg.locations ? cfg.locations.length : 0;
+      var routeDur = Math.max(8, Math.min(30, nLocs * 2));
+      var start = t;
+      var end = t + routeDur;
+      var coords = cfg.routeCoords || [];
+      var cumDists = cumulativeDistances(coords);
+      var ME = window.MapEngine;
+      var lastCameraTime = 0; // throttle camera flyTo
+      var shownLabels = {}; // index → true
+
+      timeline.push({
+        start: start, end: end,
+        update: function (p) {
+          var routeProgress = easeInOut(p);
+
+          // Vẽ route
+          if (ME && ME.drawRouteProgress) {
+            ME.drawRouteProgress(coords, routeProgress, cfg.routeColor || '#fff');
+          }
+
+          // Di chuyển vehicle
+          var pos = interpolateRoute(coords, cumDists, routeProgress);
+          var vehicle = $('vehicle-icon');
+          if (vehicle && ME && ME.project) {
+            var px = ME.project(pos[0], pos[1]);
+            if (px) {
+              vehicle.style.left = (px.x * 100) + '%';
+              vehicle.style.top = (px.y * 100) + '%';
+              setDisplay(vehicle, 'block');
+            }
+          }
+
+          // Distance counter
+          var distEl = $('distance-counter');
+          if (distEl) {
+            var km = routeProgress * (cfg.totalDistanceKm || 0);
+            distEl.textContent = distFmt.format(km) + ' km';
+            setOpacity(distEl, 1);
+          }
+
+          // Camera follow (mỗi 2–3s hoặc khi đến location mới)
+          var currentTime = start + p * (end - start);
+          var cameraZoom = cfg.mode === 'dixa' ? 5 : 14;
+          if (ME && ME.flyTo && currentTime - lastCameraTime > 2.5) {
+            ME.flyTo(pos[0], pos[1], cameraZoom, { speed: 0.6 });
+            lastCameraTime = currentTime;
+            repositionLabels();
+          }
+
+          // Hiển thị location labels khi route đi qua
+          var passed = findPassedLocations(cfg.locations, coords, cumDists, routeProgress);
+          for (var i = 0; i < passed.length; i++) {
+            var idx = passed[i];
+            if (!shownLabels[idx] && labelEls[idx]) {
+              shownLabels[idx] = true;
+            }
+          }
+          // Cập nhật opacity cho labels
+          for (var j = 0; j < labelEls.length; j++) {
+            if (shownLabels[j]) {
+              setOpacity(labelEls[j], 1);
+              setTransform(labelEls[j], 'translateY(0)');
+            }
+          }
+        }
+      });
+      t = end;
+    })();
+
+    // Phase 4: Closing (3.5s)
+    (function () {
+      var start = t;
+      var end = t + 3.5;
+      var ME = window.MapEngine;
+
+      timeline.push({
+        start: start, end: end,
+        update: function (p) {
+          // Ẩn vehicle, counter
+          setDisplay($('vehicle-icon'), 'none');
+          setOpacity($('distance-counter'), 0);
+
+          // dixa: zoom out về globe view
+          if (cfg.mode === 'dixa' && ME && ME.flyTo && p < 0.3) {
+            ME.flyTo(106.6, 10.8, 2, { speed: 0.5 });
+          }
+
+          // Hiện closing overlay
+          var overlay = $('closing-overlay');
+          if (!overlay) return;
+
+          var fadeIn = p < 0.2 ? easeInOut(p / 0.2) : 1;
+          setDisplay(overlay, 'flex');
+          setOpacity(overlay, fadeIn);
+
+          // Nội dung closing
+          var badge = cfg.endBadge || 'stats';
+          var html = '';
+
+          if (badge === 'stats' || badge === 'both') {
+            var totalKm = cfg.totalDistanceKm || 0;
+            var nPlaces = cfg.locations ? cfg.locations.length : 0;
+            html += '<div style="font-size:5cqw;font-weight:700;color:#fff;text-align:center">'
+              + distFmt.format(totalKm) + ' km · '
+              + nPlaces + ' ' + (window.t ? window.t('places') : 'nơi') + ' · '
+              + (cfg.year || new Date().getFullYear())
+              + '</div>';
+          }
+          if (badge === 'custom' || badge === 'both') {
+            var txt = cfg.customEndText || '';
+            html += '<div style="font-size:4cqw;color:#fff;text-align:center;margin-top:2cqw">'
+              + txt + '</div>';
+          }
+          overlay.innerHTML = html;
+        }
+      });
+      t = end;
+    })();
+
+    totalDuration = t;
+  }
+
+  // --- Render frame tại thời điểm t ---
+  function renderFrameAt(timeSec) {
+    for (var i = 0; i < timeline.length; i++) {
+      var seg = timeline[i];
+      if (timeSec < seg.start || timeSec > seg.end) continue;
+      var dur = seg.end - seg.start;
+      var p = dur > 0 ? (timeSec - seg.start) / dur : 1;
+      p = Math.max(0, Math.min(1, p));
+      seg.update(p);
+    }
+  }
+
+  // --- Reset tất cả overlay ---
+  function resetAll() {
+    var ids = ['opening-overlay', 'closing-overlay', 'distance-counter', 'vehicle-icon'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = $(ids[i]);
+      if (el) {
+        setOpacity(el, 0);
+        setDisplay(el, 'none');
+        if (ids[i] === 'opening-overlay' || ids[i] === 'closing-overlay') {
+          el.innerHTML = '';
+        }
+      }
+    }
+    // Xóa labels
+    var labelsContainer = $('location-labels');
+    if (labelsContainer) labelsContainer.innerHTML = '';
+    labelEls = [];
+    cleanupMediaUrls();
+  }
+
+  // --- Public API ---
+  window.AnimationEngine = {
+
+    prepare: function (cfg) {
+      config = cfg;
+      resetAll();
+
+      // Tạo label elements
+      labelEls = [];
+      if (cfg.locations) {
+        for (var i = 0; i < cfg.locations.length; i++) {
+          labelEls.push(createLabel(cfg.locations[i], i));
+        }
+      }
+      buildTimeline(cfg);
+    },
+
+    play: function (onFrame) {
+      var startTime = null;
+      var paused = false;
+      var stopped = false;
+      var pausedAt = 0;
+      var resolveComplete;
+      var completePromise = new Promise(function (resolve) { resolveComplete = resolve; });
+
+      function tick(timestamp) {
+        if (stopped) return;
+        if (paused) return;
+        if (!startTime) startTime = timestamp;
+        var elapsed = (timestamp - startTime) / 1000;
+        if (elapsed > totalDuration) elapsed = totalDuration;
+
+        renderFrameAt(elapsed);
+        if (onFrame) onFrame(elapsed);
+
+        if (elapsed >= totalDuration) {
+          resolveComplete();
+          return;
+        }
+        requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+
+      return {
+        pause: function () {
+          if (!paused) {
+            paused = true;
+            pausedAt = performance.now();
+          }
+        },
+        resume: function () {
+          if (paused) {
+            paused = false;
+            // Bù thời gian pause
+            var pauseDur = performance.now() - pausedAt;
+            startTime += pauseDur;
+            requestAnimationFrame(tick);
+          }
+        },
+        seek: function (timeSec) {
+          startTime = performance.now() - timeSec * 1000;
+          renderFrameAt(timeSec);
+          if (onFrame) onFrame(timeSec);
+        },
+        stop: function () {
+          stopped = true;
+          resetAll();
+        },
+        onComplete: completePromise
+      };
+    },
+
+    getDuration: function () {
+      return totalDuration || (config ? calcDuration(config) : 0);
+    },
+
+    renderFrame: function (timeSec) {
+      renderFrameAt(timeSec);
+    },
+
+    reset: function () {
+      resetAll();
+    }
+  };
+})();

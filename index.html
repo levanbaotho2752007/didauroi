@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15130f">
+  <title>Đi Đâu Rồi?</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <!-- ffmpeg.wasm để xuất MP4 -->
+  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
+  <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <main id="app-screen" class="screen active">
+    <header class="app-header">
+      <div class="lang-switch">
+        <button type="button" id="btn-vi" class="lang-btn active" onclick="setLang('vi')">VI</button>
+        <button type="button" id="btn-en" class="lang-btn" onclick="setLang('en')">EN</button>
+      </div>
+      <h1 id="app-title" data-i18n="app_title">Đi Đâu Rồi?</h1>
+      <p id="app-subtitle" data-i18n="app_subtitle">Tạo video bản đồ hành trình cho TikTok</p>
+    </header>
+
+    <div class="mode-selector">
+      <button type="button" id="btn-dixa" class="mode-btn active" onclick="setMode('dixa')">
+        <span class="mode-title" data-i18n="mode_dixa">Đi xa</span>
+        <span class="mode-desc" data-i18n="mode_dixa_desc">Tỉnh khác, nước khác</span>
+      </button>
+      <button type="button" id="btn-noithanh" class="mode-btn" onclick="setMode('noithanh')">
+        <span class="mode-title" data-i18n="mode_noithanh">Nội thành</span>
+        <span class="mode-desc" data-i18n="mode_noithanh_desc">Trong phố, tỉnh gần</span>
+      </button>
+    </div>
+
+    <section class="input-section">
+      <label class="section-title" for="home-input" data-i18n="label_home">Bạn ở đâu?</label>
+      <div class="autocomplete">
+        <input type="text" id="home-input" data-i18n-placeholder="placeholder_home" placeholder="Ví dụ: Sài Gòn, Hà Nội, Cần Thơ" autocomplete="off">
+        <div id="home-suggestions" class="suggestions-dropdown"></div>
+      </div>
+    </section>
+
+    <section class="input-section">
+      <label class="section-title" for="add-location-input" data-i18n="label_locations">Những nơi bạn đã đi</label>
+      <div id="locations-list" class="locations-list"></div>
+      <div class="add-location-row autocomplete">
+        <input type="text" id="add-location-input" data-i18n-placeholder="placeholder_add" placeholder="Thêm địa điểm..." autocomplete="off">
+        <button type="button" id="btn-add-location" onclick="addLocationFromInput()" data-i18n="btn_add">Thêm</button>
+        <div id="add-suggestions" class="suggestions-dropdown"></div>
+      </div>
+      <button type="button" class="import-btn" onclick="document.getElementById('json-file').click()" data-i18n="btn_import">📁 Nhập từ Google Maps JSON</button>
+      <input type="file" id="json-file" accept=".json,application/json" hidden onchange="handleJsonImport(event)">
+    </section>
+
+    <section class="input-section">
+      <h2 class="section-title" data-i18n="label_customize">Chỉnh clip của bạn</h2>
+
+      <label class="field">
+        <span data-i18n="label_opening_text">Chữ mở đầu</span>
+        <input type="text" id="opening-text" value="2026 đi đâu rồi?">
+      </label>
+
+      <label class="field">
+        <span data-i18n="label_closing_text">Chữ kết thúc</span>
+        <input type="text" id="closing-text">
+        <small data-i18n="label_closing_hint">(Để trống = hiện tổng km)</small>
+      </label>
+
+      <div class="field-pair">
+        <label class="field">
+          <span data-i18n="label_route_color">Màu tuyến đường</span>
+          <input type="color" id="route-color" value="#ffffff">
+        </label>
+        <label class="field">
+          <span data-i18n="label_year">Năm</span>
+          <input type="number" id="year-input" value="2026" min="2000" max="2100" inputmode="numeric">
+        </label>
+      </div>
+
+      <fieldset class="field end-badge">
+        <legend data-i18n="label_end_badge">Màn hình kết thúc</legend>
+        <div class="segmented">
+          <label><input type="radio" name="end-badge" value="stats" checked><span data-i18n="end_stats">Thống kê km</span></label>
+          <label><input type="radio" name="end-badge" value="custom"><span data-i18n="end_custom">Tùy chỉnh text</span></label>
+          <label><input type="radio" name="end-badge" value="both"><span data-i18n="end_both">Cả hai</span></label>
+        </div>
+        <input type="text" id="custom-end-text" data-i18n-placeholder="placeholder_custom_end" placeholder="Ví dụ: Hẹn gặp lại năm sau">
+      </fieldset>
+
+      <label class="field">
+        <span data-i18n="label_intro_media">Ảnh/video mở đầu (tối đa 3)</span>
+        <input type="file" id="intro-media" accept="image/*,video/*" multiple onchange="handleMediaUpload(event)">
+      </label>
+      <div id="media-preview" class="media-preview"></div>
+    </section>
+
+    <button type="button" id="btn-generate" class="generate-btn" onclick="startGeneration()" data-i18n="btn_generate">🎬 Tạo Video</button>
+    <button type="button" class="sample-btn" onclick="loadSample()" data-i18n="btn_sample">Xem mẫu</button>
+  </main>
+
+  <div id="preview-screen" class="screen">
+    <div class="preview-header">
+      <button type="button" class="back-btn" onclick="showScreen('app-screen')" data-i18n="btn_back">← Quay lại</button>
+      <h2 data-i18n="preview_title">Xem trước &amp; Xuất video</h2>
+    </div>
+
+    <div id="map-container">
+      <div id="map"></div>
+      <div id="overlay">
+        <div id="distance-counter">0 km</div>
+        <div id="branding" data-i18n="branding">🗺️ Đi Đâu Rồi?</div>
+        <div id="opening-overlay"></div>
+        <div id="location-labels"></div>
+        <div id="vehicle-icon">🚐</div>
+        <div id="closing-overlay"></div>
+      </div>
+    </div>
+
+    <div class="preview-controls">
+      <button type="button" id="btn-play" class="ctrl-btn" onclick="playAnimation()" data-i18n="btn_play">▶ Phát</button>
+      <button type="button" id="btn-export" class="ctrl-btn primary" onclick="exportVideo()" data-i18n="btn_export">📥 Xuất MP4</button>
+    </div>
+
+    <div id="export-progress" class="export-progress" style="display:none" aria-live="polite">
+      <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
+      <span id="progress-text" data-i18n="export_processing">Đang xử lý...</span>
+    </div>
+  </div>
+
+  <canvas id="record-canvas" width="720" height="1280" hidden></canvas>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/import.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/animation.js"></script>
+  <script src="js/video.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

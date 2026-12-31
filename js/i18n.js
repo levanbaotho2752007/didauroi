@@ -1,0 +1,143 @@
+// Đa ngôn ngữ Việt / Anh. Dùng: setLang('en'), t('total_distance', { km: 120 }), currentLang
+(function () {
+    const STRINGS = {
+        vi: {
+            app_title: 'Đi Đâu Rồi?',
+            app_subtitle: 'Tạo video bản đồ hành trình cho TikTok',
+
+            mode_dixa: 'Đi xa',
+            mode_dixa_desc: 'Tỉnh khác, nước khác',
+            mode_noithanh: 'Nội thành',
+            mode_noithanh_desc: 'Trong phố, tỉnh gần',
+
+            label_home: 'Bạn ở đâu?',
+            placeholder_home: 'Ví dụ: Sài Gòn, Hà Nội, Cần Thơ',
+            label_locations: 'Những nơi bạn đã đi',
+            placeholder_add: 'Thêm địa điểm...',
+            btn_add: 'Thêm',
+            btn_import: '📁 Nhập từ Google Maps JSON',
+
+            label_customize: 'Chỉnh clip của bạn',
+            label_opening_text: 'Chữ mở đầu',
+            label_closing_text: 'Chữ kết thúc',
+            label_closing_hint: '(Để trống = hiện tổng km)',
+            label_route_color: 'Màu tuyến đường',
+            label_year: 'Năm',
+            label_end_badge: 'Màn hình kết thúc',
+            end_badge_stats: 'Thống kê km',
+            end_badge_custom: 'Tùy chỉnh text',
+            end_badge_both: 'Cả hai',
+            end_stats: 'Thống kê km',
+            end_custom: 'Tùy chỉnh text',
+            end_both: 'Cả hai',
+            placeholder_custom_end: 'Ví dụ: Hẹn gặp lại năm sau',
+            label_intro_media: 'Ảnh/video mở đầu (tối đa 3)',
+
+            btn_generate: '🎬 Tạo Video',
+            btn_sample: 'Xem mẫu',
+            btn_back: '← Quay lại',
+            preview_title: 'Xem trước & Xuất video',
+            btn_play: '▶ Phát',
+            btn_export: '📥 Xuất MP4',
+            export_processing: 'Đang xử lý...',
+            export_done: 'Xong! Đang tải xuống...',
+
+            branding: 'Đi Đâu Rồi',
+            km_comparison: 'Bằng {n} lần chiều dài Việt Nam',
+            total_distance: 'Tổng: {km} km',
+
+            err_no_home: 'Vui lòng nhập vị trí của bạn',
+            err_no_locations: 'Thêm ít nhất 1 địa điểm',
+            err_geocode_fail: 'Không tìm thấy địa điểm',
+            status_geocoding: 'Đang tìm tọa độ...',
+            status_routing: 'Đang tính đường...',
+            status_rendering: 'Đang render...'
+        },
+        en: {
+            app_title: 'Where Did You Go?',
+            app_subtitle: 'Create travel map videos for TikTok',
+
+            mode_dixa: 'Long trip',
+            mode_dixa_desc: 'Other provinces, countries',
+            mode_noithanh: 'Local',
+            mode_noithanh_desc: 'In-city, nearby',
+
+            label_home: 'Where are you based?',
+            placeholder_home: 'e.g. Saigon, Hanoi, Can Tho',
+            label_locations: "Places you've been",
+            placeholder_add: 'Add a place...',
+            btn_add: 'Add',
+            btn_import: '📁 Import from Google Maps JSON',
+
+            label_customize: 'Customize your clip',
+            label_opening_text: 'Opening text',
+            label_closing_text: 'Closing text',
+            label_closing_hint: '(Leave empty = show total km)',
+            label_route_color: 'Route color',
+            label_year: 'Year',
+            label_end_badge: 'End screen',
+            end_badge_stats: 'KM stats',
+            end_badge_custom: 'Custom text',
+            end_badge_both: 'Both',
+            end_stats: 'KM stats',
+            end_custom: 'Custom text',
+            end_both: 'Both',
+            placeholder_custom_end: 'e.g. See you next year',
+            label_intro_media: 'Intro photos/videos (max 3)',
+
+            btn_generate: '🎬 Generate Video',
+            btn_sample: 'View sample',
+            btn_back: '← Back',
+            preview_title: 'Preview & Export',
+            btn_play: '▶ Play',
+            btn_export: '📥 Export MP4',
+            export_processing: 'Processing...',
+            export_done: 'Done! Downloading...',
+
+            branding: 'Where Did You Go',
+            km_comparison: 'Equal to {n}x the length of Vietnam',
+            total_distance: 'Total: {km} km',
+
+            err_no_home: 'Please enter your location',
+            err_no_locations: 'Add at least 1 place',
+            err_geocode_fail: 'Location not found',
+            status_geocoding: 'Finding coordinates...',
+            status_routing: 'Calculating routes...',
+            status_rendering: 'Rendering...'
+        }
+    };
+
+    let lang = 'vi';
+
+    // Thiếu key thì trả về chính key để dễ phát hiện
+    function t(key, params = {}) {
+        const text = STRINGS[lang][key] ?? key;
+        return text.replace(/\{(\w+)\}/g, (match, name) => params[name] ?? match);
+    }
+
+    function setLang(next) {
+        if (!STRINGS[next]) return;
+        lang = next;
+        // localStorage có thể bị chặn, khi đó chỉ là không nhớ được lựa chọn
+        try { localStorage.setItem('lang', lang); } catch (e) {}
+
+        document.documentElement.lang = lang;
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            el.textContent = t(el.dataset.i18n);
+        });
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+            el.placeholder = t(el.dataset.i18nPlaceholder);
+        });
+        document.getElementById('btn-vi')?.classList.toggle('active', lang === 'vi');
+        document.getElementById('btn-en')?.classList.toggle('active', lang === 'en');
+    }
+
+    window.t = t;
+    window.setLang = setLang;
+    Object.defineProperty(window, 'currentLang', { get: () => lang });
+
+    // Script nằm cuối <body> nên DOM đã sẵn sàng
+    let saved;
+    try { saved = localStorage.getItem('lang'); } catch (e) {}
+    setLang(STRINGS[saved] ? saved : 'vi');
+})();

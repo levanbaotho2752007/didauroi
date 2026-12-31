@@ -206,8 +206,15 @@
   function showVehicleType(type) {
     var plane = $('vehicle-plane');
     var car = $('vehicle-car');
-    if (plane) { plane.style.display = (type === 'plane') ? 'block' : 'none'; plane.className = (type === 'plane') ? 'active' : ''; }
-    if (car) { car.style.display = (type === 'car') ? 'block' : 'none'; car.className = (type === 'car') ? 'active' : ''; }
+    // SVG dùng setAttribute('class') vì svg.className là SVGAnimatedString
+    if (plane) {
+      plane.style.display = (type === 'plane') ? 'block' : 'none';
+      plane.setAttribute('class', (type === 'plane') ? 'active' : '');
+    }
+    if (car) {
+      car.style.display = (type === 'car') ? 'block' : 'none';
+      car.setAttribute('class', (type === 'car') ? 'active' : '');
+    }
   }
 
   // --- Cleanup ---
@@ -310,8 +317,9 @@
               if (ME.startGlobeSpin) ME.startGlobeSpin();
             } else {
               if (ME.stopGlobeSpin) ME.stopGlobeSpin();
+              // Fly thẳng tới zoom 8 (match Phase 3 camera zoom)
               if (firstLoc && ME.flyTo) {
-                ME.flyTo(firstLoc.lng, firstLoc.lat, 5, { speed: 1.2 });
+                ME.flyTo(firstLoc.lng, firstLoc.lat, 8, { speed: 1.5 });
               }
             }
           } else {
@@ -347,27 +355,38 @@
             ME.drawRouteProgress(coords, routeProgress, cfg.routeColor || '#fff');
           }
 
-          // Di chuyển vehicle + xoay theo hướng
+          // Chọn loại vehicle trước khi hiển thị
+          var avgSegKm = (cfg.totalDistanceKm || 0) / Math.max(1, (cfg.locations || []).length - 1);
+          var vType = selectVehicle(cfg.mode, avgSegKm);
+          showVehicleType(vType);
+
+          // Di chuyển vehicle theo route
           var pos = interpolateRoute(coords, cumDists, routeProgress);
           var vehicle = $('vehicle-icon');
-          if (vehicle && ME && ME.project) {
-            var px = ME.project(pos[0], pos[1]);
-            if (px) {
-              vehicle.style.left = (px.x * 100) + '%';
-              vehicle.style.top = (px.y * 100) + '%';
-              // Xoay theo hướng di chuyển
-              var angle = getRouteAngle(coords, cumDists, routeProgress);
-              vehicle.style.rotate = angle + 'deg';
-              setDisplay(vehicle, 'block');
+          if (vehicle) {
+            // Đặt vehicle ở giữa overlay (camera đã center tại pos)
+            // Dùng pixel position từ map projection
+            if (ME && ME.project) {
+              var px = ME.project(pos[0], pos[1]);
+              if (px) {
+                // Clamp vào viewport (5%-95%) để không bị overflow:hidden cắt
+                var lx = Math.max(5, Math.min(95, px.x * 100));
+                var ly = Math.max(5, Math.min(95, px.y * 100));
+                vehicle.style.left = lx + '%';
+                vehicle.style.top = ly + '%';
+              }
+            } else {
+              // Fallback: đặt giữa màn hình
+              vehicle.style.left = '50%';
+              vehicle.style.top = '50%';
             }
+            // Xoay theo hướng di chuyển
+            var angle = getRouteAngle(coords, cumDists, routeProgress);
+            vehicle.style.rotate = angle + 'deg';
+            vehicle.style.display = 'block';
+            vehicle.style.opacity = '1';
+            vehicle.style.visibility = 'visible';
           }
-
-          // Chọn loại vehicle dựa trên chặng hiện tại
-          var currentSegDist = routeProgress * (cfg.totalDistanceKm || 0);
-          // Ước tính khoảng cách trung bình mỗi chặng
-          var avgSegKm = (cfg.totalDistanceKm || 0) / Math.max(1, (cfg.locations || []).length - 1);
-          selectVehicle(cfg.mode, avgSegKm);
-          showVehicleType(selectVehicle(cfg.mode, avgSegKm));
 
           // Distance counter — format "+XXX km" giống video gốc
           var distEl = $('distance-counter');
@@ -406,13 +425,15 @@
             }
           }
 
-          // Camera follow — zoom gần, bám sát route
+          // Camera follow — bám sát vehicle bằng easeTo (mượt, nhanh hơn flyTo)
           var currentTime = start + p * (end - start);
-          // Zoom gần hơn: dixa=9 (thấy vài tỉnh), noithanh=14 (thấy vài quận)
-          var cameraZoom = cfg.mode === 'dixa' ? 9 : 14;
-          // Follow mỗi 0.8s, speed cao hơn để camera bám kịp
-          if (ME && ME.flyTo && currentTime - lastCameraTime > 0.8) {
-            ME.flyTo(pos[0], pos[1], cameraZoom, { speed: 1.5 });
+          var cameraZoom = cfg.mode === 'dixa' ? 8 : 13;
+          if (ME && ME.getMap && currentTime - lastCameraTime > 0.3) {
+            var m = ME.getMap();
+            if (m) {
+              // easeTo: mượt + vehicle luôn nằm giữa viewport
+              m.easeTo({ center: [pos[0], pos[1]], zoom: cameraZoom, duration: 600 });
+            }
             lastCameraTime = currentTime;
             repositionLabels();
           }

@@ -22,13 +22,18 @@
     ctx.closePath();
   }
 
-  // Lazy-load ffmpeg.wasm
+  // Lazy-load ffmpeg.wasm (single-threaded, không cần SharedArrayBuffer)
   async function ensureFFmpeg() {
-    if (ffmpeg) return ffmpeg;
+    if (ffmpeg && ffmpeg.loaded) return ffmpeg;
     var FF = (window.FFmpegWASM || window.FFmpeg || {}).FFmpeg;
     if (!FF) throw new Error('FFmpeg chưa được tải. Kiểm tra script tag.');
-    ffmpeg = new FF();
-    await ffmpeg.load();
+    var ff = new FF();
+    // Load single-threaded core — tương thích mọi browser, không cần COOP/COEP headers
+    await ff.load({
+      coreURL: 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js'
+    });
+    ff.loaded = true;
+    ffmpeg = ff;
     return ffmpeg;
   }
 

@@ -38,7 +38,7 @@
     var nLocs = cfg.locations ? cfg.locations.length : 0;
     // ~2s mỗi location, min 8s, max 30s
     var routeDur = Math.max(8, Math.min(30, nLocs * 2));
-    var closingDur = 3.5;
+    var closingDur = 12; // orbit ring + stats ending
     return introMediaDur + openingDur + mapIntroDur + routeDur + closingDur;
   }
 
@@ -369,12 +369,35 @@
           selectVehicle(cfg.mode, avgSegKm);
           showVehicleType(selectVehicle(cfg.mode, avgSegKm));
 
-          // Distance counter
+          // Distance counter — format "+XXX km" giống video gốc
           var distEl = $('distance-counter');
           if (distEl) {
             var km = routeProgress * (cfg.totalDistanceKm || 0);
-            distEl.textContent = distFmt.format(km) + ' km';
+            distEl.textContent = '+' + distFmt.format(km) + ' km';
             setOpacity(distEl, 1);
+          }
+
+          // Branding — hiển thị trong phase 3
+          var brandEl = $('branding');
+          if (brandEl) setOpacity(brandEl, 1);
+
+          // Month label — hiện tháng dựa trên location đang đi qua
+          var monthEl = $('month-label');
+          if (monthEl && cfg.locations && passed.length > 0) {
+            var lastPassedIdx = passed[passed.length - 1];
+            var loc = cfg.locations[lastPassedIdx];
+            // Nếu location có thông tin tháng (từ Google Maps JSON hoặc user nhập)
+            if (loc && loc.month) {
+              monthEl.textContent = 'tháng ' + loc.month;
+              setOpacity(monthEl, 1);
+            } else if (loc && loc.date) {
+              // Parse date string để lấy tháng
+              var d = new Date(loc.date);
+              if (!isNaN(d.getTime())) {
+                monthEl.textContent = 'tháng ' + (d.getMonth() + 1);
+                setOpacity(monthEl, 1);
+              }
+            }
           }
 
           // Camera follow (mỗi 2–3s hoặc khi đến location mới)
@@ -406,51 +429,165 @@
       t = end;
     })();
 
-    // Phase 4: Closing (3.5s)
+    // Phase 4: Ending — zoom out → orbit ring → stats (~12s)
     (function () {
+      var closingDur = 12;
       var start = t;
-      var end = t + 3.5;
+      var end = t + closingDur;
       var ME = window.MapEngine;
+      var EARTH_CIRC = 40075; // km
+      var totalKm = cfg.totalDistanceKm || 0;
+      var earthLaps = totalKm / EARTH_CIRC;
+      var zoomOutDone = false;
+      var orbitStarted = false;
+
+      // Thu thập unique country flags từ locations
+      var uniqueFlags = [];
+      var seenFlags = {};
+      if (cfg.locations) {
+        for (var fi = 0; fi < cfg.locations.length; fi++) {
+          var loc = cfg.locations[fi];
+          var flag = getCountryFlag(loc.lat, loc.lng);
+          if (flag && !seenFlags[flag]) {
+            seenFlags[flag] = true;
+            uniqueFlags.push(flag);
+          }
+        }
+      }
+      var nCountries = uniqueFlags.length || 1;
 
       timeline.push({
         start: start, end: end,
         update: function (p) {
-          // Ẩn vehicle, counter
+          // Ẩn vehicle, branding, month label, labels
           setDisplay($('vehicle-icon'), 'none');
+          setOpacity($('branding'), 0);
+          setOpacity($('month-label'), 0);
+          for (var li = 0; li < labelEls.length; li++) {
+            setOpacity(labelEls[li], 0);
+          }
+
+          // --- Sub-phase A (0–0.17, ~2s): Zoom out về globe, ẩn counter, xóa route ---
+          if (p < 0.17) {
+            var zoomP = easeInOut(p / 0.17);
+            // Fade out distance counter
+            setOpacity($('distance-counter'), 1 - zoomP);
+            // Zoom out
+            if (!zoomOutDone && ME && ME.zoomToGlobe) {
+              ME.clearRoute();
+              ME.zoomToGlobe(50, 20, 2000);
+              zoomOutDone = true;
+            }
+            // Ẩn earth-laps, stats
+            setOpacity($('earth-laps'), 0);
+            setOpacity($('stats-overlay'), 0);
+            return;
+          }
+
+          // Ẩn distance counter hoàn toàn
           setOpacity($('distance-counter'), 0);
 
-          // dixa: zoom out về globe view
-          if (cfg.mode === 'dixa' && ME && ME.flyTo && p < 0.3) {
-            ME.flyTo(106.6, 10.8, 2, { speed: 0.5 });
+          // --- Sub-phase B (0.17–0.67, ~6s): Orbit ring + "vòng Trái Đất" counter ---
+          if (p < 0.67) {
+            var orbitP = (p - 0.17) / 0.5; // 0–1 trong sub-phase B
+
+            // Vẽ orbit ring trên map
+            if (ME && ME.drawOrbitRing) {
+              ME.drawOrbitRing(orbitP * earthLaps, 15);
+            }
+
+            // Vehicle ở tip của orbit ring
+            var vehicle = $('vehicle-icon');
+            if (vehicle && ME && ME.getOrbitTip && ME.project) {
+              var tip = ME.getOrbitTip(orbitP * earthLaps, 15);
+              var px = ME.project(tip.lng, tip.lat);
+              if (px) {
+                vehicle.style.left = (px.x * 100) + '%';
+                vehicle.style.top = (px.y * 100) + '%';
+                // Hướng theo orbit (luôn bay về đông)
+                vehicle.style.rotate = '90deg';
+                setDisplay(vehicle, 'block');
+                showVehicleType('plane');
+              }
+            }
+
+            // Hiện distance counter ở trên — total km (không có dấu +)
+            var distEl = $('distance-counter');
+            if (distEl) {
+              distEl.textContent = distFmt.format(totalKm) + ' km';
+              setOpacity(distEl, 1);
+            }
+
+            // Animate earth-laps counter
+            var lapsEl = $('earth-laps');
+            var lapsNumEl = $('earth-laps-number');
+            if (lapsEl && lapsNumEl) {
+              setOpacity(lapsEl, 1);
+              var currentLaps = orbitP * earthLaps;
+              lapsNumEl.textContent = currentLaps.toFixed(2).replace('.', ',');
+            }
+
+            // Ẩn stats
+            setOpacity($('stats-overlay'), 0);
+            return;
           }
 
-          // Hiện closing overlay
-          var overlay = $('closing-overlay');
-          if (!overlay) return;
+          // --- Sub-phase C (0.67–1, ~4s): Stats overlay ---
+          // Giữ orbit ring, ẩn vehicle
+          setDisplay($('vehicle-icon'), 'none');
+          var statsP = (p - 0.67) / 0.33;
+          var fadeStats = statsP < 0.3 ? easeInOut(statsP / 0.3) : 1;
 
-          var fadeIn = p < 0.2 ? easeInOut(p / 0.2) : 1;
-          setDisplay(overlay, 'flex');
-          setOpacity(overlay, fadeIn);
-
-          // Nội dung closing
-          var badge = cfg.endBadge || 'stats';
-          var html = '';
-
-          if (badge === 'stats' || badge === 'both') {
-            var totalKm = cfg.totalDistanceKm || 0;
-            var nPlaces = cfg.locations ? cfg.locations.length : 0;
-            html += '<div style="font-size:5cqw;font-weight:700;color:#fff;text-align:center">'
-              + distFmt.format(totalKm) + ' km · '
-              + nPlaces + ' ' + (window.t ? window.t('places') : 'nơi') + ' · '
-              + (cfg.year || new Date().getFullYear())
-              + '</div>';
+          // Distance counter vẫn hiện ở trên
+          var distEl2 = $('distance-counter');
+          if (distEl2) {
+            distEl2.textContent = distFmt.format(totalKm) + ' km';
+            setOpacity(distEl2, 1);
           }
-          if (badge === 'custom' || badge === 'both') {
-            var txt = cfg.customEndText || '';
-            html += '<div style="font-size:4cqw;color:#fff;text-align:center;margin-top:2cqw">'
-              + txt + '</div>';
+
+          // Earth-laps counter — giữ giá trị cuối
+          var lapsEl2 = $('earth-laps');
+          var lapsNumEl2 = $('earth-laps-number');
+          if (lapsEl2 && lapsNumEl2) {
+            setOpacity(lapsEl2, 1);
+            lapsNumEl2.textContent = earthLaps.toFixed(2).replace('.', ',');
           }
-          overlay.innerHTML = html;
+
+          // Stats overlay — fade in
+          var statsOv = $('stats-overlay');
+          if (statsOv) {
+            setOpacity(statsOv, fadeStats);
+            var nTrips = cfg.locations ? cfg.locations.length : 0;
+            var statsKmEl = $('stats-km');
+            var statsDetailEl = $('stats-detail');
+            var statsFlagsEl = $('stats-flags');
+            var statsBadgeEl = $('stats-badge');
+            // Nội dung giống video gốc: "XX chuyến · X quốc gia"
+            if (statsDetailEl) {
+              statsDetailEl.textContent = nTrips + ' chuyến · ' + nCountries + ' quốc gia';
+            }
+            if (statsFlagsEl) {
+              statsFlagsEl.textContent = uniqueFlags.join(' ');
+            }
+            // Badge text
+            var badge = cfg.endBadge || 'stats';
+            if (statsBadgeEl) {
+              if ((badge === 'custom' || badge === 'both') && cfg.customEndText) {
+                statsBadgeEl.textContent = cfg.customEndText;
+                setDisplay(statsBadgeEl, 'block');
+              } else {
+                setDisplay(statsBadgeEl, 'none');
+              }
+            }
+            // km ở stats overlay không cần (đã hiện ở distance-counter trên cùng)
+            if (statsKmEl) setDisplay(statsKmEl, 'none');
+          }
+
+          // Branding cuối (nhỏ, ở dưới cùng)
+          var brandEnd = $('branding');
+          if (brandEnd) {
+            setOpacity(brandEnd, fadeStats * 0.7);
+          }
         }
       });
       t = end;
@@ -473,17 +610,33 @@
 
   // --- Reset tất cả overlay ---
   function resetAll() {
-    var ids = ['opening-overlay', 'closing-overlay', 'distance-counter', 'vehicle-icon'];
+    var ids = ['opening-overlay', 'closing-overlay', 'distance-counter', 'vehicle-icon',
+                'earth-laps', 'stats-overlay', 'month-label', 'branding'];
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
       if (el) {
         setOpacity(el, 0);
-        setDisplay(el, 'none');
+        if (ids[i] !== 'branding') setDisplay(el, 'none');
         if (ids[i] === 'opening-overlay' || ids[i] === 'closing-overlay') {
           el.innerHTML = '';
         }
       }
     }
+    // Reset stats overlay content
+    var statsKm = $('stats-km');
+    var statsDetail = $('stats-detail');
+    var statsFlags = $('stats-flags');
+    var statsBadge = $('stats-badge');
+    if (statsKm) statsKm.textContent = '';
+    if (statsDetail) statsDetail.textContent = '';
+    if (statsFlags) statsFlags.textContent = '';
+    if (statsBadge) statsBadge.textContent = '';
+    // Reset earth-laps counter
+    var lapsNum = $('earth-laps-number');
+    if (lapsNum) lapsNum.textContent = '0,00';
+    // Xóa orbit ring trên map
+    var ME = window.MapEngine;
+    if (ME && ME.clearOrbitRing) ME.clearOrbitRing();
     // Xóa labels
     var labelsContainer = $('location-labels');
     if (labelsContainer) labelsContainer.innerHTML = '';

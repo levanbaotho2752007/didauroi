@@ -181,14 +181,87 @@
       ctx.globalAlpha = 1;
     }
 
-    // Overlay kết thúc
+    // Month label (tháng mấy)
+    var monthEl = document.getElementById('month-label');
+    if (monthEl && parseFloat(getComputedStyle(monthEl).opacity) > 0.01) {
+      ctx.font = '600 24px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff';
+      ctx.globalAlpha = parseFloat(getComputedStyle(monthEl).opacity);
+      ctx.fillText(monthEl.textContent, 360, 200);
+      ctx.globalAlpha = 1;
+    }
+
+    // Earth-laps counter (vòng Trái Đất)
+    var earthLapsEl = document.getElementById('earth-laps');
+    if (earthLapsEl && parseFloat(getComputedStyle(earthLapsEl).opacity) > 0.01) {
+      var lapsAlpha = parseFloat(getComputedStyle(earthLapsEl).opacity);
+      ctx.globalAlpha = lapsAlpha;
+      ctx.textAlign = 'center';
+      // Số lớn
+      var lapsNumEl = document.getElementById('earth-laps-number');
+      if (lapsNumEl) {
+        ctx.font = '900 144px system-ui, sans-serif';
+        ctx.fillStyle = '#fff';
+        ctx.shadowColor = 'rgba(0,0,0,0.6)';
+        ctx.shadowBlur = 15;
+        ctx.fillText(lapsNumEl.textContent, 360, 1080);
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+      }
+      // Label "vòng Trái Đất"
+      var lapsLabelEl = document.getElementById('earth-laps-label');
+      if (lapsLabelEl) {
+        ctx.font = '700 36px system-ui, sans-serif';
+        ctx.fillStyle = '#fff';
+        ctx.globalAlpha = lapsAlpha * 0.9;
+        ctx.fillText(lapsLabelEl.textContent, 360, 1130);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Stats overlay (kết quả cuối)
+    var statsOv = document.getElementById('stats-overlay');
+    if (statsOv && parseFloat(getComputedStyle(statsOv).opacity) > 0.01) {
+      var statsAlpha = parseFloat(getComputedStyle(statsOv).opacity);
+      ctx.globalAlpha = statsAlpha;
+      ctx.textAlign = 'center';
+      // Chi tiết: "XX chuyến · X quốc gia"
+      var detailEl = document.getElementById('stats-detail');
+      if (detailEl && detailEl.textContent) {
+        ctx.font = '600 26px system-ui, sans-serif';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(detailEl.textContent, 360, 180);
+      }
+      // Flags
+      var flagsEl = document.getElementById('stats-flags');
+      if (flagsEl && flagsEl.textContent) {
+        ctx.font = '43px system-ui';
+        ctx.fillText(flagsEl.textContent, 360, 230);
+      }
+      // Badge (custom text, nền xanh)
+      var badgeEl = document.getElementById('stats-badge');
+      if (badgeEl && badgeEl.style.display !== 'none' && badgeEl.textContent) {
+        ctx.font = '600 23px system-ui, sans-serif';
+        var bw = ctx.measureText(badgeEl.textContent).width + 60;
+        var bh = 42;
+        var bx = 360 - bw / 2;
+        var by = 260;
+        ctx.fillStyle = 'rgba(60,120,255,0.85)';
+        roundRect(ctx, bx, by, bw, bh, 21);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.fillText(badgeEl.textContent, 360, by + 29);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Overlay kết thúc (closing-overlay — không dùng nữa nhưng giữ fallback)
     var closeEl = document.getElementById('closing-overlay');
     if (closeEl && closeEl.style.display !== 'none' && parseFloat(closeEl.style.opacity) > 0) {
       ctx.globalAlpha = parseFloat(closeEl.style.opacity);
-      // Nền mờ
       ctx.fillStyle = 'rgba(13,12,10,0.7)';
       ctx.fillRect(0, 0, W, H);
-      // Nội dung text
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
       var divs = closeEl.querySelectorAll('div');

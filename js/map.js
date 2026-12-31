@@ -280,6 +280,84 @@
     ctx.drawImage(glCanvas, 0, 0, 720, 1280);
   }
 
+  /* ========== Orbit ring quanh Trái Đất (ending) ========== */
+
+  // Vẽ orbit ring (vòng quanh globe) theo progress 0–1
+  function drawOrbitRing(progress, centerLat) {
+    if (!map) return;
+    var lat = centerLat || 15; // vĩ độ orbit
+    var numPoints = Math.max(2, Math.round(360 * Math.min(1, progress)));
+    var coords = [];
+    for (var i = 0; i <= numPoints; i++) {
+      var lng = -180 + (360 * i / 360); // từ -180 → đến progress * 360 - 180
+      lng = -180 + (progress * 360) * (i / numPoints);
+      coords.push([lng, lat]);
+    }
+
+    // Dùng source 'orbit' riêng, tạo nếu chưa có
+    if (!map.getSource('orbit')) {
+      map.addSource('orbit', {
+        type: 'geojson',
+        data: { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } }
+      });
+      map.addLayer({
+        id: 'orbit-glow',
+        type: 'line',
+        source: 'orbit',
+        paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.3, 'line-blur': 3 }
+      });
+      map.addLayer({
+        id: 'orbit-line',
+        type: 'line',
+        source: 'orbit',
+        layout: { 'line-cap': 'round' },
+        paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-opacity': 0.9 }
+      });
+    } else {
+      map.getSource('orbit').setData({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: coords }
+      });
+    }
+  }
+
+  // Lấy vị trí đầu orbit ring (tip) theo progress
+  function getOrbitTip(progress, centerLat) {
+    var lat = centerLat || 15;
+    var lng = -180 + progress * 360;
+    if (lng > 180) lng -= 360;
+    return { lng: lng, lat: lat };
+  }
+
+  // Xóa orbit ring
+  function clearOrbitRing() {
+    if (!map) return;
+    if (map.getLayer('orbit-line')) map.removeLayer('orbit-line');
+    if (map.getLayer('orbit-glow')) map.removeLayer('orbit-glow');
+    if (map.getSource('orbit')) map.removeSource('orbit');
+  }
+
+  // Xóa route trên bản đồ
+  function clearRoute() {
+    if (!map) return;
+    var src = map.getSource('route');
+    if (src) {
+      src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [] } });
+    }
+  }
+
+  // Zoom ra globe view từ từ
+  function zoomToGlobe(centerLng, centerLat, duration) {
+    if (!map) return;
+    map.flyTo({
+      center: [centerLng || 50, centerLat || 20],
+      zoom: 1.5,
+      speed: 0.4,
+      curve: 1.2,
+      duration: duration || 2000
+    });
+  }
+
   /* ========== Dọn dẹp ========== */
 
   function destroy() {
@@ -304,6 +382,11 @@
     stopGlobeSpin: stopGlobeSpin,
     project: project,
     renderToCanvas: renderToCanvas,
+    drawOrbitRing: drawOrbitRing,
+    getOrbitTip: getOrbitTip,
+    clearOrbitRing: clearOrbitRing,
+    clearRoute: clearRoute,
+    zoomToGlobe: zoomToGlobe,
     getMap: function () { return map; },
     destroy: destroy
   };

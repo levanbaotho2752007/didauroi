@@ -163,20 +163,21 @@
   try { myNames = JSON.parse(localStorage.getItem('place-names')) || {}; } catch (e) { /* trình duyệt cấm thì chịu, não cá vàng một bữa */ }
 
   function rename(place, name) {
+    remember(place, name);
+    renderPlaces();
+  }
+
+  function remember(place, name) {
     place.name = name;
     myNames[spotKey(place)] = name;
     try { localStorage.setItem('place-names', JSON.stringify(myNames)); } catch (e) { console.warn('Không lưu được tên', e); }
-    renderPlaces();
   }
 
   let opened = null; // nơi đang bị soi trên bản đồ
 
   function openPlace(place) {
     opened = place;
-    const { lat, lng } = place, pad = 0.004; // rộng cỡ vài con phố, đủ thấy quán trà sữa đầu hẻm
-    const box = [lng - pad, lat - pad, lng + pad, lat + pad].join(',');
-    // phải replace, chứ đổi src thẳng thì bấm Back mỏi tay chưa ra khỏi trang, y như đa cấp
-    $('place-map').contentWindow.location.replace(`https://www.openstreetmap.org/export/embed.html?bbox=${box}&layer=mapnik&marker=${lat},${lng}`);
+    const { lat, lng } = place;
     $('place-gmap').href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
     $('place-name').value = place.name;
     $('place-info').textContent = [
@@ -185,25 +186,97 @@
     ].filter(Boolean).join(', ');
     $('place-suggest').hidden = true;
     $('place-dialog').showModal();
+    showOnMap([lat, lng]); // phải mở hộp trước, chưa mở thì bản đồ tưởng mình rộng 0px
     $('place-dialog').focus(); // đừng nhảy vô ô nhập, bàn phím nó trồi lên đè bẹp cái bản đồ
     suggestName(place);
   }
 
-  // Hỏi OpenStreetMap chỗ này tên gì. Chỉ dám gợi ý thôi, tự điền là bị la
+  // Bản đồ nhỏ trong hộp thoại, tạo một lần xài hoài. Bản nhúng của người ta lên iPhone là trắng bóc nên tự làm cho chắc
+  let map, pin;
+  function showOnMap(at) {
+    if (!window.L) return; // rớt mạng không tải được Leaflet thì vẫn sửa tên được như thường
+    if (!map) {
+      map = L.map('place-map');
+      const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
+      osm.once('tileerror', () => { // OSM giận không cho ảnh thì chạy qua nhà Esri xin
+        osm.remove();
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri' }).addTo(map);
+      });
+      osm.addTo(map);
+      pin = L.marker(at).addTo(map);
+    }
+    map.invalidateSize();
+    map.setView(at, 16, { animate: false });
+    pin.setLatLng(at);
+  }
+
+  // Hỏi OpenStreetMap chỗ này tên gì. Không có tên riêng thì lấy số nhà với tên đường
+  async function askName(place) {
+    const r = await askNominatim(`reverse?format=json&zoom=18&accept-language=${window.currentLang}&lat=${place.lat}&lon=${place.lng}`);
+    return r.name || (r.display_name || '').split(',').slice(0, 2).join(',').trim();
+  }
+
   async function suggestName(place) {
     try {
-      const r = await askNominatim(`reverse?format=json&zoom=18&accept-language=${window.currentLang}&lat=${place.lat}&lon=${place.lng}`);
-      const name = r.name || (r.display_name || '').split(',').slice(0, 2).join(',').trim();
+      const name = await askName(place);
       if (opened !== place || !name || name === place.name) return;
       const b = $('place-suggest');
       b.textContent = t('use_name', { name });
-      b.onclick = () => { $('place-name').value = name; b.hidden = true; };
+      b.onclick = () => { rename(place, name); $('place-dialog').close(); }; // một chạm là xong, khỏi bấm Lưu
       b.hidden = false;
     } catch (e) {
       console.warn('Không gợi ý được tên', e);
     }
   }
   // Nó gợi ý "Hẻm 97" thì đừng giận. Nó đâu biết đó là nhà người yêu cũ.
+
+  /* ---------- Tick một cái là đặt tên hết ---------- */
+
+  const nameless = new Set(); // mấy chỗ hỏi rồi mà bản đồ cũng bó tay
+  let naming = false;
+
+  // Đặt tên từng nơi chưa có tên, mỗi giây một nơi (luật của Nominatim). Bỏ tick là dừng, tick lại là chạy tiếp.
+  async function autoName() {
+    if (naming) return; // đang có đứa chạy rồi, vòng lặp dưới tự ngó cái ô tick
+    naming = true;
+    const waiting = () => state.places.filter(p => !p.name && !nameless.has(p) && !(p === opened && $('place-dialog').open));
+    while ($('auto-name').checked) {
+      const left = waiting();
+      if (!left.length) break;
+      const shown = state.places.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
+      const place = shown.find(p => left.includes(p)) || left[0]; // trang đang xem được phục vụ trước
+      showAutoNote(left.length);
+      try {
+        const name = await askName(place);
+        if (!name) nameless.add(place);
+        else if (!place.name) { // trong lúc chờ mà người ta tự gõ tên rồi thì thôi, không giành
+          remember(place, name);
+          refreshStamp(place);
+        }
+      } catch (e) {
+        console.warn('Đang đặt tên thì đứt', e);
+        toast(t('auto_name_fail'));
+        $('auto-name').checked = false;
+      }
+    }
+    naming = false;
+    showAutoNote(waiting().length);
+  }
+  // 256 nơi mất hơn bốn phút. Đi pha ly cà phê đi, nó làm chứ có phải bạn làm đâu.
+
+  function showAutoNote(left) {
+    $('auto-name-row').hidden = !state.places.some(p => !p.name) && !naming;
+    $('auto-name-note').textContent = !left ? '' : naming
+      ? t('auto_name_left', { n: left, m: Math.max(1, Math.ceil(left * 1.1 / 60)) })
+      : t('auto_name_todo', { n: left });
+  }
+
+  // Chỉ thay đúng con dấu vừa có tên, vẽ lại cả trang thì ai đang kéo dở sẽ chửi
+  function refreshStamp(place) {
+    const i = state.places.indexOf(place);
+    const row = document.querySelector(`.location-item[data-idx="${i}"]:not(.dragging)`);
+    if (row) row.replaceWith(stamp(place, i));
+  }
 
   // Ô trống nét đứt: đất nền còn trống, bấm vô để xí chỗ
   function emptySlot() {
@@ -230,6 +303,7 @@
     $('page-now').textContent = t('page_now', { a: page + 1, b: pages });
     $('page-prev').disabled = page === 0;
     $('page-next').disabled = page === pages - 1;
+    showAutoNote(state.places.filter(p => !p.name && !nameless.has(p)).length);
   }
 
   function turnPage(by) {
@@ -595,10 +669,11 @@
     places.forEach(p => { p.name = myNames[spotKey(p)] || p.name; });
     state.places = state.places.concat(places);
     renderPlaces();
+    if ($('auto-name').checked) autoName();
   };
 
   Object.assign(window, {
-    turnPage,
+    turnPage, autoName,
     toast, setMode, loadSample, startGeneration, exportVideo, setClipDuration,
     addLocationFromInput: addTypedPlace,
     handleMediaUpload: showIntroFiles,

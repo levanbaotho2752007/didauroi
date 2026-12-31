@@ -123,6 +123,9 @@ input::-webkit-inner-spin-button { appearance: none; -webkit-appearance: none; }
 .add-row .btn { flex: none; }
 .link-btn { min-height: 44px; margin-top: 8px; text-align: left; text-decoration: underline; text-underline-offset: 4px; }
 
+.stop > .auto-name { display: flex; margin: 14px 0 0; font-size: 17px; font-weight: 400; padding: 10px 12px; background: var(--paper-light); border: 1px solid var(--line); border-radius: 6px; }
+.auto-name b { display: block; font-weight: 600; }
+.auto-name small { display: block; font-size: 15px; color: var(--ink-soft); }
 .locations { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 18px; list-style: none; }
 .location-item { --c: #1f5fa8; position: relative; height: 132px; color: var(--c); }
 .location-item.dragging { opacity: .4; }
@@ -170,7 +173,7 @@ input::-webkit-inner-spin-button { appearance: none; -webkit-appearance: none; }
 .place-dialog { width: min(100% - 24px, 480px); max-height: calc(100dvh - 24px); margin: auto; overflow-y: auto; color: var(--ink); background: var(--paper-light); border: 0; border-top: 6px solid var(--cover); }
 .place-dialog:focus { outline: 0; }
 .place-dialog::backdrop { background: rgb(28 20 34 / .7); }
-.place-dialog iframe { display: block; width: 100%; height: min(320px, 42dvh); border: 0; background: var(--line); }
+.place-map { width: 100%; height: min(320px, 42dvh); border: 0; background: var(--line); }
 .place-dialog form { padding: 14px 16px 16px; }
 .place-info { margin-bottom: 10px; color: var(--ink-soft); }
 .place-info:empty { display: none; }

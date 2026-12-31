@@ -13,7 +13,8 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=Bungee&family=Literata:wght@400;600;700&family=Josefin+Sans:wght@700&family=MonteCarlo&display=swap&subset=vietnamese">
-  <link rel="stylesheet" href="css/style.css?v=23">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/style.css?v=24">
   <script>
     // Đuổi service worker của bản cũ, nó từng khiến Safari la làng "insecure"
     navigator.serviceWorker?.getRegistrations().then(list => list.forEach(r => r.unregister()));
@@ -50,6 +51,10 @@
             <button type="button" id="btn-add-location" class="btn" onclick="addLocationFromInput()" data-i18n="btn_add">Thêm</button>
             <div id="add-suggestions" class="suggestions"></div>
           </div>
+          <label id="auto-name-row" class="check auto-name" hidden>
+            <input type="checkbox" id="auto-name" onchange="autoName()">
+            <span><b data-i18n="auto_name">Tự đặt tên theo gợi ý</b><small id="auto-name-note" aria-live="polite"></small></span>
+          </label>
           <ol id="locations-list" class="locations"></ol>
           <nav id="pager" class="pager" hidden>
             <button type="button" id="page-prev" onclick="turnPage(-1)" data-i18n="page_prev">Trang trước</button>
@@ -163,7 +168,7 @@
   </div>
 
   <dialog id="place-dialog" class="place-dialog" aria-labelledby="place-label">
-    <iframe id="place-map" title="Bản đồ"></iframe>
+    <div id="place-map" class="place-map"></div>
     <form method="dialog">
       <p id="place-info" class="place-info"></p>
       <label id="place-label" for="place-name" data-i18n="place_name">Tên nơi này</label>
@@ -181,14 +186,15 @@
 
   <!-- three.js lo quả địa cầu, mp4-muxer lo gói hàng, tui lo lắng -->
   <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
-  <script src="js/i18n.js?v=23"></script>
-  <script src="js/import.js?v=23"></script>
-  <script src="js/globe.js?v=23"></script>
-  <script src="js/vehicles.js?v=23"></script>
-  <script src="js/ending.js?v=23"></script>
-  <script src="js/engine.js?v=23"></script>
-  <script src="js/export.js?v=23"></script>
-  <script src="js/app.js?v=23"></script>
+  <script src="js/i18n.js?v=24"></script>
+  <script src="js/import.js?v=24"></script>
+  <script src="js/globe.js?v=24"></script>
+  <script src="js/vehicles.js?v=24"></script>
+  <script src="js/ending.js?v=24"></script>
+  <script src="js/engine.js?v=24"></script>
+  <script src="js/export.js?v=24"></script>
+  <script src="js/app.js?v=24"></script>
 </body>
 </html>

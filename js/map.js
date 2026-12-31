@@ -13,12 +13,11 @@
   const ESRI_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
   const EOX_TILES  = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg';
 
-  // Nhãn địa danh overlay (Carto dark labels — miễn phí, không cần API key)
-  const CARTO_LABELS = 'https://basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}@2x.png';
+  // Esri Reference overlay — nhãn + biên giới (cùng provider satellite, miễn phí)
+  const ESRI_REF = 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 
-  // Vector tiles cho biên giới (OpenFreeMap — OpenMapTiles schema, miễn phí)
-  const OFM_TILES = 'https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf';
-  const OFM_GLYPHS = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf';
+  // Font cho nhãn vector (đảo Việt Nam)
+  const MAP_GLYPHS = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf';
 
   // OSRM demo server
   const OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving';
@@ -54,7 +53,7 @@
       container: 'map',
       style: {
         version: 8,
-        glyphs: OFM_GLYPHS,
+        glyphs: MAP_GLYPHS,
         sources: {
           'satellite': {
             type: 'raster',
@@ -62,15 +61,10 @@
             tileSize: 256,
             attribution: '&copy; Esri'
           },
-          'carto-labels': {
+          'esri-ref': {
             type: 'raster',
-            tiles: [CARTO_LABELS],
+            tiles: [ESRI_REF],
             tileSize: 256
-          },
-          'openmaptiles': {
-            type: 'vector',
-            tiles: [OFM_TILES],
-            maxzoom: 14
           },
           'vn-islands': {
             type: 'geojson',
@@ -84,40 +78,14 @@
             type: 'raster',
             source: 'satellite'
           },
-          // 2. Đường biên giới quốc gia (admin level 2)
+          // 2. Esri Reference overlay — biên giới + tên quốc gia/thành phố
           {
-            id: 'admin-country',
-            type: 'line',
-            source: 'openmaptiles',
-            'source-layer': 'boundary',
-            filter: ['==', ['get', 'admin_level'], 2],
-            paint: {
-              'line-color': 'rgba(255, 255, 255, 0.6)',
-              'line-width': 1.8,
-              'line-dasharray': [4, 2]
-            }
-          },
-          // 3. Ranh giới tỉnh thành (admin level 4), hiện từ zoom 4
-          {
-            id: 'admin-province',
-            type: 'line',
-            source: 'openmaptiles',
-            'source-layer': 'boundary',
-            filter: ['==', ['get', 'admin_level'], 4],
-            paint: {
-              'line-color': 'rgba(255, 255, 255, 0.3)',
-              'line-width': 0.8
-            },
-            minzoom: 4
-          },
-          // 4. Nhãn địa danh (Carto labels overlay — tên nước, thành phố, địa danh)
-          {
-            id: 'carto-labels-layer',
+            id: 'esri-ref-layer',
             type: 'raster',
-            source: 'carto-labels',
-            paint: { 'raster-opacity': 0.9 }
+            source: 'esri-ref',
+            paint: { 'raster-opacity': 0.85 }
           },
-          // 5. Nhãn đảo Việt Nam — Hoàng Sa, Trường Sa, Phú Quốc...
+          // 3. Nhãn đảo Việt Nam — Hoàng Sa, Trường Sa, Phú Quốc...
           {
             id: 'vn-islands-label',
             type: 'symbol',

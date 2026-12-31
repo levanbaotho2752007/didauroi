@@ -51,7 +51,8 @@
             err_geocode_fail: 'Không tìm thấy địa điểm',
             status_geocoding: 'Đang tìm tọa độ...',
             status_routing: 'Đang tính đường...',
-            status_rendering: 'Đang render...'
+            status_rendering: 'Đang render...',
+            places: 'nơi'
         },
         en: {
             app_title: 'Where Did You Go?',
@@ -103,7 +104,8 @@
             err_geocode_fail: 'Location not found',
             status_geocoding: 'Finding coordinates...',
             status_routing: 'Calculating routes...',
-            status_rendering: 'Rendering...'
+            status_rendering: 'Rendering...',
+            places: 'places'
         }
     };
 

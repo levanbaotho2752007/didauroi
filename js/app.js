@@ -13,6 +13,9 @@
   // Cache cho autocomplete: input → { lat, lng }
   var pendingGeocode = {};
   var debounceTimers = {};
+  // Touch drag state cho mobile reorder
+  var touchDragFrom = null;
+  var touchDragTo = null;
 
   /* ========== Helpers ========== */
 
@@ -116,7 +119,7 @@
         renderLocationList();
       });
 
-      // Drag & drop reorder
+      // Drag & drop reorder (desktop)
       div.addEventListener('dragstart', function (e) {
         e.dataTransfer.setData('text/plain', idx);
         div.classList.add('dragging');
@@ -133,6 +136,33 @@
         var item = state.locations.splice(fromIdx, 1)[0];
         state.locations.splice(toIdx, 0, item);
         renderLocationList();
+      });
+
+      // Touch drag reorder (mobile — HTML5 drag không hoạt động trên touch)
+      var grip = div.querySelector('.grip');
+      grip.addEventListener('touchstart', function (e) {
+        e.preventDefault();
+        touchDragFrom = idx;
+        div.classList.add('dragging');
+      }, { passive: false });
+      grip.addEventListener('touchmove', function (e) {
+        e.preventDefault();
+        var touch = e.touches[0];
+        var el = document.elementFromPoint(touch.clientX, touch.clientY);
+        var target = el ? el.closest('.location-item') : null;
+        if (target && target.dataset.idx !== undefined) {
+          touchDragTo = parseInt(target.dataset.idx);
+        }
+      }, { passive: false });
+      grip.addEventListener('touchend', function () {
+        div.classList.remove('dragging');
+        if (touchDragFrom !== null && touchDragTo !== null && touchDragFrom !== touchDragTo) {
+          var item = state.locations.splice(touchDragFrom, 1)[0];
+          state.locations.splice(touchDragTo, 0, item);
+          renderLocationList();
+        }
+        touchDragFrom = null;
+        touchDragTo = null;
       });
 
       list.appendChild(div);

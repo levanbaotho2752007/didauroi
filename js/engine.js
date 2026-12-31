@@ -517,7 +517,7 @@
       trips: legs.length,
       detail: t('end_detail', { trips: legs.length, countries: codes.length }),
       stampSub: t('stamp_sub', { year: cfg.year, km: Math.round(km).toLocaleString(locale()) }),
-      footer: cfg.closingText || t('end_footer'),
+      closing: (cfg.closingText || '').trim(),
       fit: area
     };
   }
@@ -676,6 +676,11 @@
   function drawMadeBy(y, alpha) {
     END.text(ctx, window.t('made_by'), y, 24, '#ffffff', alpha, 1, 600);
     END.text(ctx, window.t('site_url'), y + 38, 32, '#ffd23f', alpha, 1, 800);
+  }
+
+  // Link web dính dưới đáy từ giây đầu tới giây cuối. Người ta lướt qua khúc nào cũng phải thấy, bám dai như đỉa
+  function drawSiteLink() {
+    END.text(ctx, window.t('end_footer'), H * 0.967, 21, '#ffffff', 0.92, 1, 600);
   }
 
   // Chặng đang đi thì đậm, chặng cũ mờ dần như crush cấp ba
@@ -854,7 +859,7 @@
     ctx.fillStyle = 'rgba(255,255,255,.72)';
     ctx.shadowColor = 'rgba(0,0,0,.5)';
     ctx.shadowBlur = 3;
-    ctx.fillText(window.t(G.usesEsri(s.cam.d) ? 'credit_esri' : 'credit_nasa'), W / 2, s.out > 0 ? H * 0.982 : H * 0.785);
+    ctx.fillText(window.t(G.usesEsri(s.cam.d) ? 'credit_esri' : 'credit_nasa'), W / 2, s.out > 0 ? H * 0.986 : H * 0.785);
     ctx.restore();
   }
 
@@ -867,7 +872,7 @@
     t = clamp(t, 0, total);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    if (t < tStart && media.length) { drawIntro(t); return; }
+    if (t < tStart && media.length) { drawIntro(t); drawSiteLink(); return; }
 
     const i = legAt(t), l = legs[i];
     const cam = cameraAt(t);
@@ -892,6 +897,7 @@
     if (out > 0) { END.draw(ctx, out, info); shake(END.shake(out, info)); }
     if (t < tStart) drawPlainTitle(t);
     drawImageryCredit(s);
+    drawSiteLink();
   }
   // Thứ tự ở trên là thứ tự đè lên nhau. Đổi chỗ hai dòng là máy bay chui xuống dưới lòng đất.
 

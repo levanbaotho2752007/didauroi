@@ -31,7 +31,7 @@
 
   /* ========== Kịch bản: mấy giây khóc, mấy giây cười ========== */
 
-  // info: { local, km, laps, trips, codes, flags, badge, footer, home, legs, places, fit }
+  // info: { local, km, laps, trips, codes, flags, badge, closing, home, legs, places, fit }
   function plan(info) {
     if (info.local) return { burst: 2.0, end: 5.2 };
     var turns = clamp(Math.ceil(info.laps - 0.03), 1, 8);
@@ -240,8 +240,8 @@
   }
 
   function summary(ctx, t, info, burst) { // phần chữ chung sau khi quấn xong
-    drawStamp(ctx, info.badge, info.stampSub, H * 0.865, t - burst - STAMP_AT);
-    text(ctx, info.footer, H * 0.95, 20, '#cfd3da', ramp(t, burst + 0.85, burst + 1.1), 1, 600);
+    drawStamp(ctx, info.badge, info.stampSub, H * 0.855, t - burst - STAMP_AT);
+    text(ctx, info.closing, H * 0.942, 26, '#ffffff', ramp(t, burst + 0.85, burst + 1.1), 1, 600);
   }
 
   /* ========== Vẽ cái kết ========== */
